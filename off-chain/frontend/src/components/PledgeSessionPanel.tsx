@@ -61,6 +61,10 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
     walletLockHashRef.current = walletLockHash;
   }, [walletLockHash]);
 
+  // The page pays pledges from `session` only while this panel shows (testnet, a wallet
+  // connected): forget it when the panel goes away (devnet switched on, wallet disconnected)
+  useEffect(() => () => onChange(null), [onChange]);
+
   // A session opened earlier in this browser stays until it is closed, so show it, but only
   // to the wallet that opened it
   useEffect(() => {
