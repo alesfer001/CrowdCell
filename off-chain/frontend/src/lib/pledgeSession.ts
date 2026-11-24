@@ -258,14 +258,21 @@ function assertPledgeShape(
 }
 
 /**
- * What this wallet still has under session locks with no key in this browser (site data
- * cleared, a private window closed, another device), in shannons: 0 if nothing. The lock's
- * args start with the owner's lock hash, so the kit finds these cells without the key. It
- * finds every ckb-session-kit session the wallet opened on testnet, not only pledge sessions.
+ * What this wallet still has under session locks, found without any key: the amount in
+ * shannons (0 if nothing), the cells, and the sessions they belong to (one per session lock).
+ * The lock's args start with the owner's lock hash, so the kit finds these cells without the
+ * key. It finds every ckb-session-kit session the wallet has open on testnet, not only pledge
+ * sessions: also one still open in another browser or device, or in another app. A sweep
+ * takes them all; sweeping only pledge sessions (80-byte args, no recipient) would need the
+ * kit's ownerSweep, which 2.2.0 doesn't export.
  */
-export async function lostPledgeSessionBalance(signer: ccc.Signer): Promise<bigint> {
+export async function lostPledgeSessionBalance(signer: ccc.Signer) {
   const cells = await findOwnedSessionCells(signer, TESTNET_DEPLOYMENT);
-  return cells.reduce((sum, cell) => sum + cell.cellOutput.capacity, BigInt(0));
+  return {
+    amount: cells.reduce((sum, cell) => sum + cell.cellOutput.capacity, BigInt(0)),
+    cells: cells.length,
+    sessions: new Set(cells.map((cell) => cell.cellOutput.lock.hash())).size,
+  };
 }
 
 /**

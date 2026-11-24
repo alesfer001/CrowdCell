@@ -49,7 +49,9 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
   const [otherWallet, setOtherWallet] = useState(false);
   const [reloads, setReloads] = useState(0);
   // Session funds this wallet has with no key in this browser, offered back with one sweep
-  const [lost, setLost] = useState<bigint | null>(null);
+  const [lost, setLost] = useState<{ amount: bigint; cells: number; sessions: number } | null>(null);
+  // The backer asked to sweep and is reading what it ends before the wallet is asked
+  const [confirming, setConfirming] = useState(false);
   // A sweep needs a plain cell at the wallet's main address: the least it must hold, if missing
   const [proofNeeded, setProofNeeded] = useState<bigint | null>(null);
 
@@ -58,6 +60,7 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
   useEffect(() => {
     setOtherWallet(false);
     setLost(null);
+    setConfirming(false);
     setProofNeeded(null);
     onChange(null);
     if (!walletLockHash) return;
@@ -69,11 +72,11 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
         onChange(stored.session);
         if (stored.session) return;
         // No key here: look for funds the wallet can still sweep back without one
-        const amount = await lostPledgeSessionBalance(signer).catch((err) => {
+        const found = await lostPledgeSessionBalance(signer).catch((err) => {
           console.warn("Couldn't look for sessions without a key:", err);
-          return BigInt(0);
+          return null;
         });
-        if (!cancelled && amount > BigInt(0)) setLost(amount);
+        if (!cancelled && found && found.amount > BigInt(0)) setLost(found);
       })
       .catch((err) => console.error("Failed to load pledge session:", err));
     return () => {
@@ -122,7 +125,12 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
         // Refused sweeps leave their funds where they were: keep the offer, so it can be retried
         const swept = result.recovered > BigInt(0) ? `${formatCost(result.recovered)} CKB is on its way back to your wallet, but ` : "";
         toast("warning", `${swept}${result.failed} session(s) couldn't be swept. Their funds are still there; try again in a minute.`);
-        setLost((amount) => (amount === null ? null : amount - result.recovered));
+        // `failed` counts the sessions left
+        setLost((found) =>
+          found === null
+            ? null
+            : { amount: found.amount - result.recovered, cells: found.cells - result.cells, sessions: result.failed }
+        );
       } else if (result.cells === 0) {
         toast("info", "Nothing left to sweep");
         setLost(null);
@@ -200,15 +208,21 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
   }
 
   if (lost !== null) {
+    const sessions = lost.sessions === 1 ? "1 session" : `${lost.sessions} sessions`;
     return (
       <div className="mt-4 rounded-lg border border-line p-4 text-sm space-y-3">
-        <h3 className="font-medium">Session funds without a key</h3>
+        <h3 className="font-medium">Session funds not in this browser</h3>
         <p className="text-xs text-ink-2 leading-snug">
-          Your wallet has {formatCost(lost)} CKB under a session whose key isn&apos;t in this browser
-          (site data cleared, or a private window closed). Your wallet can sweep it back with one
-          prompt. Each session&apos;s fee cell (about {formatCost(PLEDGE_SESSION_FEE_CELL)} CKB) needs
-          the lost key and stays. If the session is still open in another browser, close it there
-          instead.
+          Sweeping ends every session this wallet still has open on testnet, in this app or another
+          app using ckb-session-kit, in this browser or another one: {sessions} ({lost.cells}{" "}
+          {lost.cells === 1 ? "cell" : "cells"}, {formatCost(lost.amount)} CKB). If you still use one
+          elsewhere, close it there instead.
+        </p>
+        <p className="text-xs text-ink-2 leading-snug">
+          A session whose key isn&apos;t in this browser (site data cleared, or a private window
+          closed) can only come back this way. It takes one wallet prompt, or one per session if
+          that is refused. Each session&apos;s fee cell (about {formatCost(PLEDGE_SESSION_FEE_CELL)}{" "}
+          CKB) needs its key and stays.
         </p>
         {proofNeeded !== null && (
           <p className="text-xs text-amber-700 dark:text-amber-300 leading-snug">
@@ -217,24 +231,45 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
             wallet or an exchange), wait for it to arrive, then sweep. Nothing was signed.
           </p>
         )}
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={handleRecover}
-            disabled={busy || disabled}
-            className="flex-1 px-4 py-2 font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 min-h-[44px]"
-          >
-            {busy ? "Sweeping..." : "Sweep back to wallet"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setLost(null)}
-            disabled={busy}
-            className="px-4 py-2 font-medium rounded-lg border border-line hover:bg-surface-2 min-h-[44px]"
-          >
-            Not now
-          </button>
-        </div>
+        {confirming ? (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleRecover}
+              disabled={busy || disabled}
+              className="flex-1 px-4 py-2 font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 min-h-[44px]"
+            >
+              {busy ? "Sweeping..." : `End ${sessions} and sweep`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              disabled={busy}
+              className="px-4 py-2 font-medium rounded-lg border border-line hover:bg-surface-2 min-h-[44px]"
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              disabled={busy || disabled}
+              className="flex-1 px-4 py-2 font-medium rounded-lg border border-line hover:bg-surface-2 disabled:opacity-50 min-h-[44px]"
+            >
+              Sweep back to wallet...
+            </button>
+            <button
+              type="button"
+              onClick={() => setLost(null)}
+              disabled={busy}
+              className="px-4 py-2 font-medium rounded-lg border border-line hover:bg-surface-2 min-h-[44px]"
+            >
+              Not now
+            </button>
+          </div>
+        )}
       </div>
     );
   }
