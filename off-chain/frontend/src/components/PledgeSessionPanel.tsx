@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ccc } from "@ckb-ccc/connector-react";
 import { MIN_PLEDGE_CKB } from "@/lib/constants";
 import { ckbToShannons, formatCost } from "@/lib/utils";
@@ -55,6 +55,12 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
   // A sweep needs a plain cell at the wallet's main address: the least it must hold, if missing
   const [proofNeeded, setProofNeeded] = useState<bigint | null>(null);
 
+  // The wallet connected now, for checking a session opened while the wallet prompt was up
+  const walletLockHashRef = useRef(walletLockHash);
+  useEffect(() => {
+    walletLockHashRef.current = walletLockHash;
+  }, [walletLockHash]);
+
   // A session opened earlier in this browser stays until it is closed, so show it, but only
   // to the wallet that opened it
   useEffect(() => {
@@ -100,8 +106,11 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
     }
     setBusy(true);
     try {
-      onChange(await openPledgeSession(signer, ckbToShannons(max), count));
+      const opened = await openPledgeSession(signer, ckbToShannons(max), count);
       toast("success", "Pledge session opened");
+      // The wallet was switched while it asked: show the session only to the one that opened it
+      if (ccc.Script.from(opened.onchain!.ownerLock).hash() === walletLockHashRef.current) onChange(opened);
+      else setReloads((n) => n + 1);
     } catch (err) {
       console.error("Failed to open pledge session:", err);
       toast("error", err instanceof Error ? err.message : "Failed to open pledge session");
