@@ -96,15 +96,31 @@ export async function loadPledgeSession(
 }
 
 /**
+ * This wallet's session already held by this browser, to resume rather than open another.
+ * A session opens once (ckb-session-kit 2.3.0 refuses a second opening, "session-already-open")
+ * and the browser holds one, so a session saved here meanwhile (another tab) is the one to use.
+ */
+async function resumablePledgeSession(signer: ccc.Signer): Promise<PledgeSession | null> {
+  const { script } = await signer.getRecommendedAddressObj();
+  return (await loadPledgeSession(script.hash())).session;
+}
+
+/**
  * Open a session: one wallet signature funds it. The session key is saved before the
  * funding transaction is sent, so the funds never sit under a key that exists nowhere, and
  * forgotten again only if that transaction certainly isn't on its way (`fundingRefused`).
+ *
+ * If this browser already holds this wallet's session (opened in another tab), that one is
+ * returned with `resumed`, and nothing is signed. The same happens if another tab saves one
+ * while the wallet prompt is up: the store refuses the new key before its funding is sent.
  */
 export async function openPledgeSession(
   signer: ccc.Signer,
   maxPledge: bigint,
   pledges: number
-): Promise<PledgeSession> {
+): Promise<{ session: PledgeSession; resumed: boolean }> {
+  const held = await resumablePledgeSession(signer);
+  if (held) return { session: held, resumed: true };
   const session = createSession({
     expiresAt: new Date(Date.now() + PLEDGE_SESSION_HOURS * 3600 * 1000),
     // No recipients: a pledge pays the campaign, pledge and receipt cells
@@ -121,7 +137,7 @@ export async function openPledgeSession(
         saved.session = funded;
       },
     });
-    return { ...session, onchain: binding };
+    return { session: { ...session, onchain: binding }, resumed: false };
   } catch (err) {
     // Saved, then the node refused the funding: nothing is under the key, so forget it, or the
     // next Open hits the store's conflict. Otherwise the funding may have landed (a send that
@@ -131,6 +147,12 @@ export async function openPledgeSession(
       await store()
         .clear(saved.session)
         .catch((clearErr) => console.warn("Couldn't forget the unfunded pledge session:", clearErr));
+    }
+    // Nothing was sent for the new key: the store refused it in beforeSend (another tab saved
+    // a session first), or the kit found it already open. Resume this wallet's stored session.
+    if (err instanceof SessionStoreConflict || (err instanceof SessionPolicyError && err.reason === "session-already-open")) {
+      const stored = await resumablePledgeSession(signer).catch(() => null);
+      if (stored) return { session: stored, resumed: true };
     }
     throw err;
   }
@@ -266,7 +288,9 @@ export async function sendPledgeWithSession(
     await keyLockOf(session, client),
   ];
   // sendWithSession retries only on the session's own cells and rethrows anything else
-  // unchanged (a dead campaign cell, an RBF refusal), so isInputAlreadySpentError matches it
+  // unchanged (a dead campaign cell, an RBF refusal), so isInputAlreadySpentError matches it.
+  // `check` gets a copy of the funded transaction (2.3.0): it can only refuse, never change
+  // what is signed.
   return sendWithSession(session, client, TESTNET_DEPLOYMENT, binding, async () => tx, {
     feeRate: PLEDGE_FEE_RATE,
     check: (funded) => assertPledgeShape(funded, tx, backerLock, own),
@@ -296,14 +320,17 @@ export function sessionErrorMessage(err: unknown, fallback: string): string {
   }
   if (err instanceof SessionBalanceError) {
     if (err.reason === "no-fee-cell") return "The session's fee cell has run out.";
+    // ownerSweep's "the owner needs one plain cell to prove ownership" has no reason code
+    // (ckb-session-kit 2.3.0), so this one still matches the text. 2.3.0 throws it before
+    // the wallet is asked to sign.
     if (err.message.includes("one plain cell to prove ownership")) {
       return "Your wallet's main address needs one plain CKB cell to sign this with. Send it a small amount and try again.";
     }
   }
-  if (err instanceof SessionPolicyError && err.message.includes("not the session's owner")) {
-    return "Connect the wallet that opened this session.";
+  if (err instanceof SessionPolicyError && err.reason === "session-already-open") {
+    return "This pledge session is already open. Reload the page to see it.";
   }
-  if (err instanceof ScopeError && err.message.includes("session expired")) return "Your pledge session has expired.";
+  if (err instanceof ScopeError && err.reason === "session-expired") return "Your pledge session has expired.";
   return err instanceof Error ? err.message : fallback;
 }
 
@@ -343,7 +370,7 @@ function assertPledgeShape(
  * key. It finds every ckb-session-kit session the wallet has open on testnet, not only pledge
  * sessions: also one still open in another browser or device, or in another app. A sweep
  * takes them all; sweeping only pledge sessions (80-byte args, no recipient) would need the
- * kit's ownerSweep, which 2.2.0 doesn't export.
+ * kit's ownerSweep, which it doesn't export (2.3.0).
  */
 export async function lostPledgeSessionBalance(signer: ccc.Signer) {
   const cells = await findOwnedSessionCells(signer, TESTNET_DEPLOYMENT);
@@ -366,10 +393,10 @@ export async function recoverPledgeSessions(signer: ccc.Signer) {
 /**
  * Whether the wallet can prove ownership in a sweep: the sweep spends one plain cell (no
  * type, no data) of the wallet's, and the session lock accepts only one under the wallet's
- * main (recommended) lock. ckb-session-kit 2.2.0 takes the first plain cell of any of the
- * wallet's addresses, and an EVM wallet has several, so without one at the main address
- * every sweep is refused after its wallet prompt. Checked first, so nothing is signed then.
- * `minCapacity` is the smallest such cell, for telling the backer what to send.
+ * main (recommended) lock. This is the same search ckb-session-kit 2.3.0's sweep makes (that
+ * lock exactly, a cell with no type and no data), and the kit throws before the wallet prompt
+ * when it finds none; checking first tells the backer how much to send, which the kit's error
+ * doesn't. `minCapacity` is the smallest such cell.
  */
 export async function sweepProofCell(signer: ccc.Signer) {
   const { script: lock } = await signer.getRecommendedAddressObj();
@@ -394,6 +421,12 @@ export async function sweepProofCell(signer: ccc.Signer) {
  * session key returns its fee cell. The key is forgotten only once nothing is left under it.
  */
 export async function closePledgeSession(signer: ccc.Signer, session: PledgeSession) {
+  // The kit refuses another wallet too, before anything is signed, but its SessionPolicyError
+  // has no reason code for it: checked here, so the message doesn't depend on the kit's text
+  const { script } = await signer.getRecommendedAddressObj();
+  if (script.hash() !== ccc.Script.from(session.onchain!.ownerLock).hash()) {
+    throw new Error("Connect the wallet that opened this session.");
+  }
   const result = await closeSession(signer, session, TESTNET_DEPLOYMENT, session.onchain!);
   if (result.keyError === undefined) await store().clear(session);
   return result;

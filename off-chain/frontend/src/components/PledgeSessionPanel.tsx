@@ -118,8 +118,10 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
     }
     setBusy(true);
     try {
-      const opened = await openPledgeSession(signer, ckbToShannons(max), count);
-      toast("success", "Pledge session opened");
+      const { session: opened, resumed } = await openPledgeSession(signer, ckbToShannons(max), count);
+      // A session opens once: one this browser already held (another tab) is shown instead
+      if (resumed) toast("info", "This browser already has your pledge session open. Nothing was signed.");
+      else toast("success", "Pledge session opened");
       // The wallet was switched while it asked: show the session only to the one that opened it
       if (ccc.Script.from(opened.onchain!.ownerLock).hash() === walletLockHashRef.current) onChange(opened);
       else setReloads((n) => n + 1);
@@ -137,8 +139,8 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
   async function handleRecover() {
     setBusy(true);
     try {
-      // Without a plain cell at the wallet's main address every sweep is refused after its
-      // prompt (ckb-session-kit 2.2.0 may pick another address's cell), so say so instead
+      // Without a plain cell at the wallet's main address the kit refuses the sweep before
+      // any prompt; checking first lets the panel say how much to send there
       const proof = await sweepProofCell(signer);
       setProofNeeded(proof.ready ? null : proof.minCapacity);
       if (!proof.ready) return;
