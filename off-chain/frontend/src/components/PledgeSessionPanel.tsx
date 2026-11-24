@@ -10,6 +10,7 @@ import {
   PLEDGE_SESSION_HOURS,
   PLEDGE_SESSION_OVERHEAD,
   closePledgeSession,
+  isNoOwnerCell,
   loadPledgeSession,
   lostPledgeSessionBalance,
   maxPledgeOf,
@@ -138,10 +139,12 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
 
   async function handleRecover() {
     setBusy(true);
+    let minProof: bigint | null = null;
     try {
       // Without a plain cell at the wallet's main address the kit refuses the sweep before
       // any prompt; checking first lets the panel say how much to send there
       const proof = await sweepProofCell(signer);
+      minProof = proof.minCapacity;
       setProofNeeded(proof.ready ? null : proof.minCapacity);
       if (!proof.ready) return;
       const result = await recoverPledgeSessions(signer);
@@ -166,6 +169,9 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
     } catch (err) {
       console.error("Failed to sweep pledge sessions:", err);
       if (isWalletCancel(err)) toast("warning", "Sweep was cancelled");
+      // The plain cell was spent between the check and the sweep: the kit refused before any
+      // prompt, so show the same note as a failed check
+      else if (isNoOwnerCell(err) && minProof !== null) setProofNeeded(minProof);
       else toast("error", sessionErrorMessage(err, "Failed to sweep the session back"));
     } finally {
       setBusy(false);

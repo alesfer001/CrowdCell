@@ -320,18 +320,27 @@ export function sessionErrorMessage(err: unknown, fallback: string): string {
   }
   if (err instanceof SessionBalanceError) {
     if (err.reason === "no-fee-cell") return "The session's fee cell has run out.";
-    // ownerSweep's "the owner needs one plain cell to prove ownership" has no reason code
-    // (ckb-session-kit 2.3.0), so this one still matches the text. 2.3.0 throws it before
-    // the wallet is asked to sign.
-    if (err.message.includes("one plain cell to prove ownership")) {
+    // Thrown before the wallet is asked to sign
+    if (isNoOwnerCell(err)) {
       return "Your wallet's main address needs one plain CKB cell to sign this with. Send it a small amount and try again.";
     }
   }
-  if (err instanceof SessionPolicyError && err.reason === "session-already-open") {
-    return "This pledge session is already open. Reload the page to see it.";
+  if (err instanceof SessionPolicyError) {
+    if (err.reason === "session-already-open") return "This pledge session is already open. Reload the page to see it.";
+    if (err.reason === "session-expired") return "Your pledge session has expired.";
+    // closeSession by a wallet other than the one that opened the session, before any prompt
+    if (err.reason === "wrong-signer") return "Connect the wallet that opened this session.";
   }
   if (err instanceof ScopeError && err.reason === "session-expired") return "Your pledge session has expired.";
   return err instanceof Error ? err.message : fallback;
+}
+
+/**
+ * Whether an owner sweep (closing, or sweeping sessions back) was refused because the
+ * wallet's main address holds no plain cell to prove ownership with. Nothing was signed.
+ */
+export function isNoOwnerCell(err: unknown): boolean {
+  return err instanceof SessionBalanceError && err.reason === "no-owner-cell";
 }
 
 /**
@@ -395,8 +404,8 @@ export async function recoverPledgeSessions(signer: ccc.Signer) {
  * type, no data) of the wallet's, and the session lock accepts only one under the wallet's
  * main (recommended) lock. This is the same search ckb-session-kit 2.3.0's sweep makes (that
  * lock exactly, a cell with no type and no data), and the kit throws before the wallet prompt
- * when it finds none; checking first tells the backer how much to send, which the kit's error
- * doesn't. `minCapacity` is the smallest such cell.
+ * when it finds none (SessionBalanceError "no-owner-cell"); checking first tells the backer
+ * how much to send, which the kit's error doesn't. `minCapacity` is the smallest such cell.
  */
 export async function sweepProofCell(signer: ccc.Signer) {
   const { script: lock } = await signer.getRecommendedAddressObj();
@@ -421,12 +430,8 @@ export async function sweepProofCell(signer: ccc.Signer) {
  * session key returns its fee cell. The key is forgotten only once nothing is left under it.
  */
 export async function closePledgeSession(signer: ccc.Signer, session: PledgeSession) {
-  // The kit refuses another wallet too, before anything is signed, but its SessionPolicyError
-  // has no reason code for it: checked here, so the message doesn't depend on the kit's text
-  const { script } = await signer.getRecommendedAddressObj();
-  if (script.hash() !== ccc.Script.from(session.onchain!.ownerLock).hash()) {
-    throw new Error("Connect the wallet that opened this session.");
-  }
+  // Another wallet is refused by the kit first thing, before any read or prompt
+  // (SessionPolicyError "wrong-signer"; sessionErrorMessage words it)
   const result = await closeSession(signer, session, TESTNET_DEPLOYMENT, session.onchain!);
   if (result.keyError === undefined) await store().clear(session);
   return result;
