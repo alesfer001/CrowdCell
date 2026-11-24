@@ -20,6 +20,8 @@ import { useToast } from "./Toast";
 
 interface PledgeSessionPanelProps {
   signer: ccc.Signer;
+  /** The connected wallet's lock hash: only its own session shows (null while unknown) */
+  walletLockHash: string | null;
   /** Offer to open a session (the campaign takes pledges). An open session always shows. */
   canOpen: boolean;
   session: PledgeSession | null;
@@ -33,20 +35,35 @@ interface PledgeSessionPanelProps {
  * Opt-in pledge session: off until the backer opens one. While a session is open, pledges
  * are paid from it and a pledge that loses the race is resent without a second wallet prompt.
  */
-export function PledgeSessionPanel({ signer, canOpen, session, onChange, refreshKey, disabled }: PledgeSessionPanelProps) {
+export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, onChange, refreshKey, disabled }: PledgeSessionPanelProps) {
   const { toast } = useToast();
   const [expanded, setExpanded] = useState(false);
   const [maxPledge, setMaxPledge] = useState(String(MIN_PLEDGE_CKB));
   const [pledges, setPledges] = useState("2");
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState<bigint | null>(null);
+  // This browser holds a session of another wallet's (connected earlier)
+  const [otherWallet, setOtherWallet] = useState(false);
+  const [reloads, setReloads] = useState(0);
 
-  // A session opened earlier in this browser stays until it is closed, so show it
+  // A session opened earlier in this browser stays until it is closed, so show it, but only
+  // to the wallet that opened it
   useEffect(() => {
-    loadPledgeSession()
-      .then(onChange)
+    setOtherWallet(false);
+    onChange(null);
+    if (!walletLockHash) return;
+    let cancelled = false;
+    loadPledgeSession(walletLockHash)
+      .then((stored) => {
+        if (cancelled) return;
+        setOtherWallet(stored.otherWallet);
+        onChange(stored.session);
+      })
       .catch((err) => console.error("Failed to load pledge session:", err));
-  }, [onChange]);
+    return () => {
+      cancelled = true;
+    };
+  }, [walletLockHash, onChange, reloads]);
 
   useEffect(() => {
     if (!session) return;
@@ -70,9 +87,7 @@ export function PledgeSessionPanel({ signer, canOpen, session, onChange, refresh
       console.error("Failed to open pledge session:", err);
       toast("error", err instanceof Error ? err.message : "Failed to open pledge session");
       // A funding whose outcome is unknown keeps its key: show that session, so Close can settle it
-      loadPledgeSession()
-        .then(onChange)
-        .catch((loadErr) => console.error("Failed to load pledge session:", loadErr));
+      setReloads((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -136,6 +151,15 @@ export function PledgeSessionPanel({ signer, canOpen, session, onChange, refresh
           {busy ? "Closing..." : "Close session and refund to wallet"}
         </button>
       </div>
+    );
+  }
+
+  if (otherWallet) {
+    return (
+      <p className="mt-4 text-xs text-ink-3 leading-snug">
+        This browser holds a pledge session opened by another wallet. Connect that wallet to see or
+        close it.
+      </p>
     );
   }
 

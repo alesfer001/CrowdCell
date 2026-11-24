@@ -73,10 +73,20 @@ export function pledgeSessionBudget(maxPledge: bigint, pledges: number): bigint 
   return (maxPledge + PLEDGE_SESSION_OVERHEAD) * BigInt(pledges) + SESSION_CELL_CAPACITY;
 }
 
-/** The session this browser holds, if any. Only funded sessions are ever saved. */
-export async function loadPledgeSession(): Promise<PledgeSession | null> {
+/**
+ * The session this browser holds for the wallet whose lock hash is `walletLockHash`, if any,
+ * and whether it holds another wallet's instead (one session per browser, so that one has to
+ * be closed from its own wallet first). Only funded sessions are ever saved.
+ */
+export async function loadPledgeSession(
+  walletLockHash: string
+): Promise<{ session: PledgeSession | null; otherWallet: boolean }> {
   const session = await store().load();
-  return session?.onchain ? session : null;
+  if (!session?.onchain) return { session: null, otherWallet: false };
+  if (ccc.Script.from(session.onchain.ownerLock).hash() !== walletLockHash) {
+    return { session: null, otherWallet: true };
+  }
+  return { session, otherWallet: false };
 }
 
 /**

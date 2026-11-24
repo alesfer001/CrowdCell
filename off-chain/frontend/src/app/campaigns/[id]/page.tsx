@@ -800,6 +800,7 @@ export default function CampaignDetailPage() {
             {signer && IS_TESTNET && !isDevnet && (
               <PledgeSessionPanel
                 signer={signer}
+                walletLockHash={walletLockHash}
                 canOpen={canPledge}
                 session={pledgeSession}
                 onChange={setPledgeSession}
