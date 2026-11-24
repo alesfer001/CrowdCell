@@ -129,7 +129,8 @@ export async function pledgeSessionBalance(session: PledgeSession, client: ccc.C
 
 /**
  * Why this pledge can't come from the session, or null if it can. The page then uses the
- * wallet, as it does without a session.
+ * wallet, as it does without a session. Never throws: if the session can't be read, the
+ * wallet pays.
  */
 export async function pledgeSessionUnusable(
   session: PledgeSession,
@@ -144,7 +145,13 @@ export async function pledgeSessionUnusable(
   if (amount > maxPledgeOf(session)) {
     return `Your pledge session covers pledges up to ${shannonsToCKB(maxPledgeOf(session))} CKB.`;
   }
-  const { balance } = await pledgeSessionBalance(session, client);
+  let balance: bigint;
+  try {
+    ({ balance } = await pledgeSessionBalance(session, client));
+  } catch (err) {
+    console.warn("Couldn't read the pledge session's balance:", err);
+    return "Couldn't read your pledge session's balance.";
+  }
   if (balance < amount + PLEDGE_SESSION_OVERHEAD) return "Your pledge session doesn't have enough left.";
   return null;
 }
