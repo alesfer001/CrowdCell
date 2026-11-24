@@ -131,12 +131,13 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
             ? null
             : { amount: found.amount - result.recovered, cells: found.cells - result.cells, sessions: result.failed }
         );
-      } else if (result.cells === 0) {
-        toast("info", "Nothing left to sweep");
-        setLost(null);
       } else {
-        toast("success", `${formatCost(result.recovered)} CKB is on its way back to your wallet`);
-        setLost(null);
+        toast(
+          result.cells === 0 ? "info" : "success",
+          result.cells === 0 ? "Nothing left to sweep" : `${formatCost(result.recovered)} CKB is on its way back to your wallet`
+        );
+        // Look again: the swept cells are now known to be spent, so only what is still left shows
+        setReloads((n) => n + 1);
       }
     } catch (err) {
       console.error("Failed to sweep pledge sessions:", err);
@@ -157,6 +158,8 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
         onChange(null);
         setExpanded(false);
         toast("success", "Pledge session closed. What was left is on its way back to your wallet");
+        // Look for session funds without a key again, now that this session no longer hides them
+        setReloads((n) => n + 1);
       }
     } catch (err) {
       console.error("Failed to close pledge session:", err);
