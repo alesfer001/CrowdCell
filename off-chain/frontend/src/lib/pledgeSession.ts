@@ -121,10 +121,28 @@ function handleOpenWarning(warning: SessionWarning) {
   console.warn(`ckb-session-kit: ${warning.message}`);
 }
 
-/** What is left in the session, in shannons, and what it can still pay in fees */
+/**
+ * What is left in the session, in shannons, what it can still pay in fees, and the least a
+ * spend may leave in it (a session cell under its own lock, as the kit computes it)
+ */
 export async function pledgeSessionBalance(session: PledgeSession, client: ccc.Client) {
   const cells = await findSessionCells(session, client, TESTNET_DEPLOYMENT, session.onchain!);
-  return { balance: cells.balance, feeBalance: cells.feeBalance };
+  const minChange = ccc.CellOutput.from({ lock: cells.lock }, "0x").capacity;
+  return { balance: cells.balance, feeBalance: cells.feeBalance, minChange };
+}
+
+/**
+ * Why a session holding `balance` can't pay a pledge of `amount`, or null if it can. The
+ * kit's change rule: a spend leaves the session nothing or at least `minChange` (121 CKB),
+ * never less, and the kit refuses the spend otherwise.
+ */
+export function pledgeSessionShortfall(balance: bigint, amount: bigint, minChange: bigint): string | null {
+  const change = balance - amount - PLEDGE_SESSION_OVERHEAD;
+  if (change < BigInt(0)) return "Your pledge session doesn't have enough left.";
+  if (change > BigInt(0) && change < minChange) {
+    return `This pledge would leave ${shannonsToCKB(change)} CKB in your pledge session, below the ${shannonsToCKB(minChange)} CKB it must keep.`;
+  }
+  return null;
 }
 
 /**
@@ -145,15 +163,14 @@ export async function pledgeSessionUnusable(
   if (amount > maxPledgeOf(session)) {
     return `Your pledge session covers pledges up to ${shannonsToCKB(maxPledgeOf(session))} CKB.`;
   }
-  let balance: bigint;
+  let left: { balance: bigint; minChange: bigint };
   try {
-    ({ balance } = await pledgeSessionBalance(session, client));
+    left = await pledgeSessionBalance(session, client);
   } catch (err) {
     console.warn("Couldn't read the pledge session's balance:", err);
     return "Couldn't read your pledge session's balance.";
   }
-  if (balance < amount + PLEDGE_SESSION_OVERHEAD) return "Your pledge session doesn't have enough left.";
-  return null;
+  return pledgeSessionShortfall(left.balance, amount, left.minChange);
 }
 
 /**
