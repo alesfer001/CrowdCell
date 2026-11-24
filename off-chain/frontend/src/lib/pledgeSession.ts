@@ -207,6 +207,6 @@ function assertPledgeShape(
  */
 export async function closePledgeSession(signer: ccc.Signer, session: PledgeSession) {
   const result = await closeSession(signer, session, TESTNET_DEPLOYMENT, session.onchain!);
-  if (!result.keyError) await store().clear(session);
+  if (result.keyError === undefined) await store().clear(session);
   return result;
 }

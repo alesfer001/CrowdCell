@@ -79,7 +79,7 @@ export function PledgeSessionPanel({ signer, canOpen, session, onChange, refresh
     setBusy(true);
     try {
       const result = await closePledgeSession(signer, session);
-      if (result.keyError) {
+      if (result.keyError !== undefined) {
         toast("warning", `Swept to your wallet, but the fee cell didn't come back: ${result.keyError}. Close again.`);
       } else {
         onChange(null);
