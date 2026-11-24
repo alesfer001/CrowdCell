@@ -7,6 +7,7 @@ import {
   isActive,
   keyLockOf,
   openSession,
+  SendOutcomeUnknownError,
   sendWithSession,
   sessionLockOf,
   TESTNET_DEPLOYMENT,
@@ -80,7 +81,8 @@ export async function loadPledgeSession(): Promise<PledgeSession | null> {
 
 /**
  * Open a session: one wallet signature funds it. The session key is saved before the
- * funding transaction is sent, so the funds never sit under a key that exists nowhere.
+ * funding transaction is sent, so the funds never sit under a key that exists nowhere, and
+ * forgotten again if the node refuses that transaction.
  */
 export async function openPledgeSession(
   signer: ccc.Signer,
@@ -92,12 +94,29 @@ export async function openPledgeSession(
     // No recipients: a pledge pays the campaign, pledge and receipt cells
     scope: { maxPerTx: maxPledge + PLEDGE_SESSION_OVERHEAD },
   });
-  const { binding } = await openSession(signer, session, TESTNET_DEPLOYMENT, {
-    budget: pledgeSessionBudget(maxPledge, pledges),
-    onWarning: handleOpenWarning,
-    beforeSend: (binding) => store().save({ ...session, onchain: binding }),
-  });
-  return { ...session, onchain: binding };
+  const saved: { session?: PledgeSession } = {};
+  try {
+    const { binding } = await openSession(signer, session, TESTNET_DEPLOYMENT, {
+      budget: pledgeSessionBudget(maxPledge, pledges),
+      onWarning: handleOpenWarning,
+      beforeSend: async (binding) => {
+        const funded = { ...session, onchain: binding };
+        await store().save(funded);
+        saved.session = funded;
+      },
+    });
+    return { ...session, onchain: binding };
+  } catch (err) {
+    // Saved, then the node refused the funding: nothing is under the key, so forget it, or the
+    // next Open hits the store's conflict. If the send's outcome is unknown the funding may
+    // have landed, so the key stays; the panel then shows the session and Close settles it.
+    if (saved.session && !(err instanceof SendOutcomeUnknownError)) {
+      await store()
+        .clear(saved.session)
+        .catch((clearErr) => console.warn("Couldn't forget the unfunded pledge session:", clearErr));
+    }
+    throw err;
+  }
 }
 
 /**

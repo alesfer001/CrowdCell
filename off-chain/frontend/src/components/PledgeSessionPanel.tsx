@@ -69,6 +69,10 @@ export function PledgeSessionPanel({ signer, canOpen, session, onChange, refresh
     } catch (err) {
       console.error("Failed to open pledge session:", err);
       toast("error", err instanceof Error ? err.message : "Failed to open pledge session");
+      // A funding whose outcome is unknown keeps its key: show that session, so Close can settle it
+      loadPledgeSession()
+        .then(onChange)
+        .catch((loadErr) => console.error("Failed to load pledge session:", loadErr));
     } finally {
       setBusy(false);
     }
