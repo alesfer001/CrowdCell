@@ -17,6 +17,7 @@ import {
   pledgeSessionBalance,
   pledgeSessionBudget,
   recoverPledgeSessions,
+  sweepProofCell,
 } from "@/lib/pledgeSession";
 import { useToast } from "./Toast";
 
@@ -49,12 +50,15 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
   const [reloads, setReloads] = useState(0);
   // Session funds this wallet has with no key in this browser, offered back with one sweep
   const [lost, setLost] = useState<bigint | null>(null);
+  // A sweep needs a plain cell at the wallet's main address: the least it must hold, if missing
+  const [proofNeeded, setProofNeeded] = useState<bigint | null>(null);
 
   // A session opened earlier in this browser stays until it is closed, so show it, but only
   // to the wallet that opened it
   useEffect(() => {
     setOtherWallet(false);
     setLost(null);
+    setProofNeeded(null);
     onChange(null);
     if (!walletLockHash) return;
     let cancelled = false;
@@ -108,15 +112,24 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
   async function handleRecover() {
     setBusy(true);
     try {
+      // Without a plain cell at the wallet's main address every sweep is refused after its
+      // prompt (ckb-session-kit 2.2.0 may pick another address's cell), so say so instead
+      const proof = await sweepProofCell(signer);
+      setProofNeeded(proof.ready ? null : proof.minCapacity);
+      if (!proof.ready) return;
       const result = await recoverPledgeSessions(signer);
-      if (result.cells === 0) {
+      if (result.failed > 0) {
+        // Refused sweeps leave their funds where they were: keep the offer, so it can be retried
+        const swept = result.recovered > BigInt(0) ? `${formatCost(result.recovered)} CKB is on its way back to your wallet, but ` : "";
+        toast("warning", `${swept}${result.failed} session(s) couldn't be swept. Their funds are still there; try again in a minute.`);
+        setLost((amount) => (amount === null ? null : amount - result.recovered));
+      } else if (result.cells === 0) {
         toast("info", "Nothing left to sweep");
-      } else if (result.failed > 0) {
-        toast("warning", `${formatCost(result.recovered)} CKB is on its way back to your wallet, but ${result.failed} session(s) couldn't be swept. Try again in a minute.`);
+        setLost(null);
       } else {
         toast("success", `${formatCost(result.recovered)} CKB is on its way back to your wallet`);
+        setLost(null);
       }
-      setLost(null);
     } catch (err) {
       console.error("Failed to sweep pledge sessions:", err);
       toast("error", err instanceof Error ? err.message : "Failed to sweep the session back");
@@ -197,6 +210,13 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
           the lost key and stays. If the session is still open in another browser, close it there
           instead.
         </p>
+        {proofNeeded !== null && (
+          <p className="text-xs text-amber-700 dark:text-amber-300 leading-snug">
+            The sweep needs one plain CKB cell at your wallet&apos;s main address to prove it is yours,
+            and there is none. Send that address at least {formatCost(proofNeeded)} CKB (from another
+            wallet or an exchange), wait for it to arrive, then sweep. Nothing was signed.
+          </p>
+        )}
         <div className="flex gap-2">
           <button
             type="button"

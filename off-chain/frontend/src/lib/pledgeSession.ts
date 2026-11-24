@@ -278,6 +278,32 @@ export async function recoverPledgeSessions(signer: ccc.Signer) {
 }
 
 /**
+ * Whether the wallet can prove ownership in a sweep: the sweep spends one plain cell (no
+ * type, no data) of the wallet's, and the session lock accepts only one under the wallet's
+ * main (recommended) lock. ckb-session-kit 2.2.0 takes the first plain cell of any of the
+ * wallet's addresses, and an EVM wallet has several, so without one at the main address
+ * every sweep is refused after its wallet prompt. Checked first, so nothing is signed then.
+ * `minCapacity` is the smallest such cell, for telling the backer what to send.
+ */
+export async function sweepProofCell(signer: ccc.Signer) {
+  const { script: lock } = await signer.getRecommendedAddressObj();
+  const minCapacity = ccc.CellOutput.from({ lock }, "0x").capacity;
+  for await (const cell of signer.client.findCells(
+    {
+      script: lock,
+      scriptType: "lock",
+      scriptSearchMode: "exact",
+      filter: { scriptLenRange: [0, 1], outputDataLenRange: [0, 1] },
+    },
+    "asc",
+    1
+  )) {
+    if (cell) return { ready: true, minCapacity };
+  }
+  return { ready: false, minCapacity };
+}
+
+/**
  * Close the session: the wallet signs a sweep of what is left back to itself, and the
  * session key returns its fee cell. The key is forgotten only once nothing is left under it.
  */
