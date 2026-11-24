@@ -11,10 +11,12 @@ import {
   PLEDGE_SESSION_OVERHEAD,
   closePledgeSession,
   loadPledgeSession,
+  lostPledgeSessionBalance,
   maxPledgeOf,
   openPledgeSession,
   pledgeSessionBalance,
   pledgeSessionBudget,
+  recoverPledgeSessions,
 } from "@/lib/pledgeSession";
 import { useToast } from "./Toast";
 
@@ -45,25 +47,35 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
   // This browser holds a session of another wallet's (connected earlier)
   const [otherWallet, setOtherWallet] = useState(false);
   const [reloads, setReloads] = useState(0);
+  // Session funds this wallet has with no key in this browser, offered back with one sweep
+  const [lost, setLost] = useState<bigint | null>(null);
 
   // A session opened earlier in this browser stays until it is closed, so show it, but only
   // to the wallet that opened it
   useEffect(() => {
     setOtherWallet(false);
+    setLost(null);
     onChange(null);
     if (!walletLockHash) return;
     let cancelled = false;
     loadPledgeSession(walletLockHash)
-      .then((stored) => {
+      .then(async (stored) => {
         if (cancelled) return;
         setOtherWallet(stored.otherWallet);
         onChange(stored.session);
+        if (stored.session) return;
+        // No key here: look for funds the wallet can still sweep back without one
+        const amount = await lostPledgeSessionBalance(signer).catch((err) => {
+          console.warn("Couldn't look for sessions without a key:", err);
+          return BigInt(0);
+        });
+        if (!cancelled && amount > BigInt(0)) setLost(amount);
       })
       .catch((err) => console.error("Failed to load pledge session:", err));
     return () => {
       cancelled = true;
     };
-  }, [walletLockHash, onChange, reloads]);
+  }, [walletLockHash, signer, onChange, reloads]);
 
   useEffect(() => {
     if (!session) return;
@@ -88,6 +100,26 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
       toast("error", err instanceof Error ? err.message : "Failed to open pledge session");
       // A funding whose outcome is unknown keeps its key: show that session, so Close can settle it
       setReloads((n) => n + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRecover() {
+    setBusy(true);
+    try {
+      const result = await recoverPledgeSessions(signer);
+      if (result.cells === 0) {
+        toast("info", "Nothing left to sweep");
+      } else if (result.failed > 0) {
+        toast("warning", `${formatCost(result.recovered)} CKB is on its way back to your wallet, but ${result.failed} session(s) couldn't be swept. Try again in a minute.`);
+      } else {
+        toast("success", `${formatCost(result.recovered)} CKB is on its way back to your wallet`);
+      }
+      setLost(null);
+    } catch (err) {
+      console.error("Failed to sweep pledge sessions:", err);
+      toast("error", err instanceof Error ? err.message : "Failed to sweep the session back");
     } finally {
       setBusy(false);
     }
@@ -150,6 +182,39 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
         >
           {busy ? "Closing..." : "Close session and refund to wallet"}
         </button>
+      </div>
+    );
+  }
+
+  if (lost !== null) {
+    return (
+      <div className="mt-4 rounded-lg border border-line p-4 text-sm space-y-3">
+        <h3 className="font-medium">Session funds without a key</h3>
+        <p className="text-xs text-ink-2 leading-snug">
+          Your wallet has {formatCost(lost)} CKB under a session whose key isn&apos;t in this browser
+          (site data cleared, or a private window closed). Your wallet can sweep it back with one
+          prompt. Each session&apos;s fee cell (about {formatCost(PLEDGE_SESSION_FEE_CELL)} CKB) needs
+          the lost key and stays. If the session is still open in another browser, close it there
+          instead.
+        </p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={handleRecover}
+            disabled={busy || disabled}
+            className="flex-1 px-4 py-2 font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 min-h-[44px]"
+          >
+            {busy ? "Sweeping..." : "Sweep back to wallet"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setLost(null)}
+            disabled={busy}
+            className="px-4 py-2 font-medium rounded-lg border border-line hover:bg-surface-2 min-h-[44px]"
+          >
+            Not now
+          </button>
+        </div>
       </div>
     );
   }
@@ -220,7 +285,8 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
         It lasts {PLEDGE_SESSION_HOURS} hour in this browser, but only Close ends it on chain. There
         is no rate limit: until you close it, a key taken from this browser could spend all of it.
         The key lives only in this browser, so keep its site data and don&apos;t use a private
-        window: closing one loses the key, Close can&apos;t refund, and the budget needs a manual sweep.
+        window: closing one loses the key and its fee cell, and the rest has to be swept back here
+        with your wallet.
       </p>
       <div className="flex gap-2">
         <button

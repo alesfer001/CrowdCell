@@ -2,11 +2,13 @@ import { ccc } from "@ckb-ccc/connector-react";
 import {
   closeSession,
   createSession,
+  findOwnedSessionCells,
   findSessionCells,
   indexedDbStore,
   isActive,
   keyLockOf,
   openSession,
+  recoverSessions,
   SendOutcomeUnknownError,
   sendWithSession,
   sessionLockOf,
@@ -253,6 +255,26 @@ function assertPledgeShape(
   ) {
     throw new Error("The session-funded pledge doesn't have the expected shape; nothing was sent.");
   }
+}
+
+/**
+ * What this wallet still has under session locks with no key in this browser (site data
+ * cleared, a private window closed, another device), in shannons: 0 if nothing. The lock's
+ * args start with the owner's lock hash, so the kit finds these cells without the key. It
+ * finds every ckb-session-kit session the wallet opened on testnet, not only pledge sessions.
+ */
+export async function lostPledgeSessionBalance(signer: ccc.Signer): Promise<bigint> {
+  const cells = await findOwnedSessionCells(signer, TESTNET_DEPLOYMENT);
+  return cells.reduce((sum, cell) => sum + cell.cellOutput.capacity, BigInt(0));
+}
+
+/**
+ * Sweep those cells back to the wallet in owner mode: one wallet signature (one per session
+ * if the single sweep is refused), no session key. Each session's fee cell is under its key's
+ * own lock and stays where it is.
+ */
+export async function recoverPledgeSessions(signer: ccc.Signer) {
+  return recoverSessions(signer, TESTNET_DEPLOYMENT);
 }
 
 /**
