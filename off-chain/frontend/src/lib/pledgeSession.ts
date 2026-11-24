@@ -97,7 +97,7 @@ export async function loadPledgeSession(
 /**
  * Open a session: one wallet signature funds it. The session key is saved before the
  * funding transaction is sent, so the funds never sit under a key that exists nowhere, and
- * forgotten again if the node refuses that transaction.
+ * forgotten again only if that transaction certainly isn't on its way (`fundingRefused`).
  */
 export async function openPledgeSession(
   signer: ccc.Signer,
@@ -123,15 +123,56 @@ export async function openPledgeSession(
     return { ...session, onchain: binding };
   } catch (err) {
     // Saved, then the node refused the funding: nothing is under the key, so forget it, or the
-    // next Open hits the store's conflict. If the send's outcome is unknown the funding may
-    // have landed, so the key stays; the panel then shows the session and Close settles it.
-    if (saved.session && !(err instanceof SendOutcomeUnknownError)) {
+    // next Open hits the store's conflict. Otherwise the funding may have landed (a send that
+    // timed out after one node took it, then a lookup another node answered), so the key
+    // stays; the panel then shows the session and Close settles it.
+    if (saved.session && (await fundingRefused(err, signer.client, saved.session.onchain?.openTx))) {
       await store()
         .clear(saved.session)
         .catch((clearErr) => console.warn("Couldn't forget the unfunded pledge session:", clearErr));
     }
     throw err;
   }
+}
+
+/** A node's refusal of a transaction: it is not in the pool and won't be (not a duplicate) */
+const NODE_REFUSAL =
+  /PoolIsFull|PoolRejected(?!DuplicatedTransaction)\w*|TransactionFailedToResolve|TransactionFailedToVerify|TransactionExpired/;
+
+/** How long to wait before each second look at a funding the node said it didn't know */
+const FUNDING_RECHECK_MS = [2500, 2500];
+
+/**
+ * Whether a failed funding certainly isn't on its way: the node refused it (a recognised
+ * refusal), or a send that failed some other way is still unknown to the node after a short
+ * wait. The kit throws the send's own error when its status lookup answered "unknown", which
+ * a load-balanced RPC can answer for a transaction another of its nodes just took, so that
+ * alone isn't trusted. Any lookup that fails or finds the transaction means it may land.
+ */
+export async function fundingRefused(err: unknown, client: ccc.Client, openTx: ccc.Hex | undefined): Promise<boolean> {
+  if (err instanceof SendOutcomeUnknownError) return false;
+  if (
+    err instanceof ccc.ErrorClientVerification ||
+    err instanceof ccc.ErrorClientResolveUnknown ||
+    err instanceof ccc.ErrorClientRBFRejected ||
+    err instanceof ccc.ErrorClientMaxFeeRateExceeded // CCC's own check: never sent
+  ) {
+    return true;
+  }
+  if (err instanceof ccc.ErrorClientDuplicatedTransaction) return false;
+  if (NODE_REFUSAL.test(err instanceof Error ? err.message : String(err))) return true;
+  if (!openTx) return false;
+  for (const wait of FUNDING_RECHECK_MS) {
+    await new Promise((r) => setTimeout(r, wait));
+    let known: Awaited<ReturnType<ccc.Client["getTransaction"]>>;
+    try {
+      known = await client.getTransaction(openTx);
+    } catch {
+      return false;
+    }
+    if (known && known.status !== "unknown" && known.status !== "rejected") return false;
+  }
+  return true;
 }
 
 /**
