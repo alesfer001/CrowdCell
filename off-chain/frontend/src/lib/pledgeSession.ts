@@ -15,6 +15,7 @@ import {
   SessionPolicyError,
   sendWithSession,
   sessionLockOf,
+  SessionStoreConflict,
   TESTNET_DEPLOYMENT,
   type Session,
   type SessionWarning,
@@ -280,6 +281,30 @@ export async function sendPledgeWithSession(
  */
 export function isSessionRefusal(err: unknown): boolean {
   return err instanceof ScopeError || err instanceof SessionBalanceError || err instanceof SessionPolicyError;
+}
+
+/**
+ * A short message for an error from opening, closing or sweeping a session: the kit's
+ * messages are written for developers. Anything not recognised keeps its own message.
+ */
+export function sessionErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof SendOutcomeUnknownError) {
+    return "The node didn't confirm the transaction, and it may still go through. Wait a minute before trying again.";
+  }
+  if (err instanceof SessionStoreConflict) {
+    return "This browser already holds a pledge session (opened in another tab?). Reload the page.";
+  }
+  if (err instanceof SessionBalanceError) {
+    if (err.reason === "no-fee-cell") return "The session's fee cell has run out.";
+    if (err.message.includes("one plain cell to prove ownership")) {
+      return "Your wallet's main address needs one plain CKB cell to sign this with. Send it a small amount and try again.";
+    }
+  }
+  if (err instanceof SessionPolicyError && err.message.includes("not the session's owner")) {
+    return "Connect the wallet that opened this session.";
+  }
+  if (err instanceof ScopeError && err.message.includes("session expired")) return "Your pledge session has expired.";
+  return err instanceof Error ? err.message : fallback;
 }
 
 /**

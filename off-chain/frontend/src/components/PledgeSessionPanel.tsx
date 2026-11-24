@@ -17,8 +17,10 @@ import {
   pledgeSessionBalance,
   pledgeSessionBudget,
   recoverPledgeSessions,
+  sessionErrorMessage,
   sweepProofCell,
 } from "@/lib/pledgeSession";
+import { isWalletCancel } from "@/lib/campaignActions";
 import { useToast } from "./Toast";
 
 interface PledgeSessionPanelProps {
@@ -95,10 +97,16 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
   }, [walletLockHash, signer, onChange, reloads]);
 
   useEffect(() => {
+    // A read for an earlier session (or before the last pledge) never shows over a newer one
+    setLeft(null);
     if (!session) return;
+    let cancelled = false;
     pledgeSessionBalance(session, signer.client)
-      .then(({ balance }) => setLeft(balance))
-      .catch(() => setLeft(null));
+      .then(({ balance }) => !cancelled && setLeft(balance))
+      .catch(() => !cancelled && setLeft(null));
+    return () => {
+      cancelled = true;
+    };
   }, [session, signer, refreshKey]);
 
   async function handleOpen() {
@@ -117,7 +125,8 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
       else setReloads((n) => n + 1);
     } catch (err) {
       console.error("Failed to open pledge session:", err);
-      toast("error", err instanceof Error ? err.message : "Failed to open pledge session");
+      if (isWalletCancel(err)) toast("warning", "Transaction was cancelled");
+      else toast("error", sessionErrorMessage(err, "Failed to open pledge session"));
       // A funding whose outcome is unknown keeps its key: show that session, so Close can settle it
       setReloads((n) => n + 1);
     } finally {
@@ -154,7 +163,8 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
       }
     } catch (err) {
       console.error("Failed to sweep pledge sessions:", err);
-      toast("error", err instanceof Error ? err.message : "Failed to sweep the session back");
+      if (isWalletCancel(err)) toast("warning", "Sweep was cancelled");
+      else toast("error", sessionErrorMessage(err, "Failed to sweep the session back"));
     } finally {
       setBusy(false);
     }
@@ -176,7 +186,8 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
       }
     } catch (err) {
       console.error("Failed to close pledge session:", err);
-      toast("error", err instanceof Error ? err.message : "Failed to close pledge session");
+      if (isWalletCancel(err)) toast("warning", "Transaction was cancelled");
+      else toast("error", sessionErrorMessage(err, "Failed to close pledge session"));
     } finally {
       setBusy(false);
     }
