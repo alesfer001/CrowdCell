@@ -9,7 +9,10 @@ import {
   keyLockOf,
   openSession,
   recoverSessions,
+  ScopeError,
   SendOutcomeUnknownError,
+  SessionBalanceError,
+  SessionPolicyError,
   sendWithSession,
   sessionLockOf,
   TESTNET_DEPLOYMENT,
@@ -226,6 +229,16 @@ export async function sendPledgeWithSession(
     feeRate: PLEDGE_FEE_RATE,
     check: (funded) => assertPledgeShape(funded, tx, backerLock, own),
   });
+}
+
+/**
+ * Whether the session refused to pay, before anything was sent: it has expired or the
+ * pledge is out of its scope (ScopeError), it can't cover the pledge or its fee
+ * (SessionBalanceError), or the kit refused the transaction (SessionPolicyError). The wallet
+ * can pay instead. A send whose outcome is unknown is not one of these.
+ */
+export function isSessionRefusal(err: unknown): boolean {
+  return err instanceof ScopeError || err instanceof SessionBalanceError || err instanceof SessionPolicyError;
 }
 
 /**
