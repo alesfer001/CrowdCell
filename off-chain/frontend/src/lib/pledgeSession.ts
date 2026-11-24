@@ -107,14 +107,15 @@ export async function openPledgeSession(
  * - owner-lock-build-unreviewed: the wallet's lock (JoyID, Omnilock or the Nostr lock) now
  *   runs a build the kit has not reviewed. Stop: nothing is signed, and pledges keep using
  *   the wallet as before.
- * - anything else (owner-lock-build-unresolved: the lock's code cell could not be read, so
- *   its build was not checked) goes to the console, as the kit does by default.
+ * - owner-lock-build-unresolved: the same locks, but the lock's code cell could not be read,
+ *   so its build was not checked. Stop too, for the same reason.
+ * - anything else goes to the console, as the kit does by default.
  */
 function handleOpenWarning(warning: SessionWarning) {
   if (warning.code === "no-rate-limit") return;
-  if (warning.code === "owner-lock-build-unreviewed") {
+  if (warning.code === "owner-lock-build-unreviewed" || warning.code === "owner-lock-build-unresolved") {
     throw new Error(
-      "Pledge sessions aren't available for this wallet right now (its lock runs a build the session kit hasn't reviewed). Pledge from your wallet as usual."
+      "Pledge sessions aren't available for this wallet right now (its lock runs a build the session kit hasn't reviewed, or couldn't check). Pledge from your wallet as usual."
     );
   }
   console.warn(`ckb-session-kit: ${warning.message}`);
