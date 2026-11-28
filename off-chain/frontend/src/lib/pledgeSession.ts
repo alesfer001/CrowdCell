@@ -393,7 +393,9 @@ export async function lostPledgeSessionBalance(signer: ccc.Signer) {
 /**
  * Sweep those cells back to the wallet in owner mode: one wallet signature (one per session
  * if the single sweep is refused), no session key. Each session's fee cell is under its key's
- * own lock and stays where it is.
+ * own lock and stays where it is. Since ckb-session-kit 2.4, a fault on a later session after
+ * some sweeps were sent is returned in `error`, not thrown, and a sweep the node didn't
+ * confirm (it may still commit) is in `unknown`. The panel shows both.
  */
 export async function recoverPledgeSessions(signer: ccc.Signer) {
   return recoverSessions(signer, TESTNET_DEPLOYMENT);

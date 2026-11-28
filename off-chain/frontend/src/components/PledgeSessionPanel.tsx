@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ccc } from "@ckb-ccc/connector-react";
 import { MIN_PLEDGE_CKB } from "@/lib/constants";
-import { ckbToShannons, formatCost } from "@/lib/utils";
+import { ckbToShannons, formatCost, formatHash } from "@/lib/utils";
 import {
   PledgeSession,
   PLEDGE_SESSION_FEE_CELL,
@@ -148,10 +148,23 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
       setProofNeeded(proof.ready ? null : proof.minCapacity);
       if (!proof.ready) return;
       const result = await recoverPledgeSessions(signer);
+      // A sweep the node didn't confirm may still commit: keep its hash where it can be looked up
+      const unknown = result.unknown?.map((e) => e.txHash) ?? [];
+      if (unknown.length > 0) console.warn("Sweeps that may still commit:", unknown);
+      if (result.error) console.error("Sweeping stopped after some sweeps were sent:", result.error);
       if (result.failed > 0) {
         // Refused sweeps leave their funds where they were: keep the offer, so it can be retried
         const swept = result.recovered > BigInt(0) ? `${formatCost(result.recovered)} CKB is on its way back to your wallet, but ` : "";
-        toast("warning", `${swept}${result.failed} session(s) couldn't be swept. Their funds are still there; try again in a minute.`);
+        // A fault no retry fixes (no plain cell left at the main address) stopped the sweeps
+        const why = result.error
+          ? ` ${sessionErrorMessage(result.error, "Sweeping stopped.")}`
+          : " Their funds are still there; try again in a minute.";
+        const pending =
+          unknown.length > 0
+            ? ` The node didn't confirm ${unknown.length} sweep(s) (${unknown.map((h) => formatHash(h)).join(", ")}); they may still go through, so check before sweeping again.`
+            : "";
+        toast("warning", `${swept}${result.failed} session(s) couldn't be swept.${why}${pending}`);
+        if (isNoOwnerCell(result.error) && minProof !== null) setProofNeeded(minProof);
         // `failed` counts the sessions left
         setLost((found) =>
           found === null
