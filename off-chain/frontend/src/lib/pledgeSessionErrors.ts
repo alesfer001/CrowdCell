@@ -84,3 +84,12 @@ export function sessionErrorMessage(err: unknown, fallback: string): string {
 export function isNoOwnerCell(err: unknown): boolean {
   return err instanceof SessionBalanceError && err.reason === "no-owner-cell";
 }
+
+/**
+ * Whether a Close leaves nothing under the session key, so the key can be forgotten: the
+ * kit's rule is "only after keyTx or nothingFound". A sweep alone (no key cell found, say
+ * one a pledge just made isn't indexed yet) or a keyError keeps it for another Close.
+ */
+export function closeForgetsKey(result: { keyTx?: string; nothingFound?: true }): boolean {
+  return result.keyTx !== undefined || result.nothingFound === true;
+}

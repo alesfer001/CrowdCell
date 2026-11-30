@@ -20,9 +20,9 @@ import {
 import { CONTRACTS, PLEDGE_CELL_OVERHEAD, RECEIPT_CELL_CAPACITY } from "./constants";
 import { shannonsToCKB } from "./utils";
 
-import { fundingRefused } from "./pledgeSessionErrors";
+import { closeForgetsKey, fundingRefused } from "./pledgeSessionErrors";
 
-export { isNoOwnerCell, isSessionRefusal, sessionErrorMessage } from "./pledgeSessionErrors";
+export { closeForgetsKey, isNoOwnerCell, isSessionRefusal, sessionErrorMessage } from "./pledgeSessionErrors";
 
 /**
  * Optional pledge sessions (testnet only).
@@ -345,12 +345,13 @@ export async function sweepProofCell(signer: ccc.Signer) {
 
 /**
  * Close the session: the wallet signs a sweep of what is left back to itself, and the
- * session key returns its fee cell. The key is forgotten only once nothing is left under it.
+ * session key returns its fee cell. The key is forgotten only once nothing is left under it
+ * (`closeForgetsKey`).
  */
 export async function closePledgeSession(signer: ccc.Signer, session: PledgeSession) {
   // Another wallet is refused by the kit first thing, before any read or prompt
   // (SessionPolicyError "wrong-signer"; sessionErrorMessage words it)
   const result = await closeSession(signer, session, TESTNET_DEPLOYMENT, session.onchain!);
-  if (result.keyError === undefined) await store().clear(session);
+  if (closeForgetsKey(result)) await store().clear(session);
   return result;
 }

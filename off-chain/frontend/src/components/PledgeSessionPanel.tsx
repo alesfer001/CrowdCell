@@ -9,6 +9,7 @@ import {
   PLEDGE_SESSION_FEE_CELL,
   PLEDGE_SESSION_HOURS,
   PLEDGE_SESSION_OVERHEAD,
+  closeForgetsKey,
   closePledgeSession,
   isNoOwnerCell,
   loadPledgeSession,
@@ -196,14 +197,15 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
     setBusy(true);
     try {
       const result = await closePledgeSession(signer, session);
-      if (result.keyError !== undefined) {
-        toast("warning", `Swept to your wallet, but the fee cell didn't come back: ${result.keyError}. Close again.`);
-      } else {
+      // The key was forgotten: the session is gone from this browser
+      if (closeForgetsKey(result)) {
         onChange(null);
         setExpanded(false);
         toast("success", "Pledge session closed. What was left is on its way back to your wallet");
         // Look for session funds without a key again, now that this session no longer hides them
         setReloads((n) => n + 1);
+      } else {
+        toast("warning", `Swept to your wallet, but the fee cell didn't come back: ${result.keyError}. Close again.`);
       }
     } catch (err) {
       console.error("Failed to close pledge session:", err);

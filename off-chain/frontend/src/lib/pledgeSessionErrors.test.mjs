@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ccc } from "@ckb-ccc/core";
 import { ScopeError, SendOutcomeUnknownError, SessionBalanceError, SessionPolicyError } from "ckb-session-kit";
-import { fundingRefused, isSessionRefusal } from "./pledgeSessionErrors.ts";
+import { closeForgetsKey, fundingRefused, isSessionRefusal } from "./pledgeSessionErrors.ts";
 
 const HASH = "0x" + "11".repeat(32);
 // The node's JSON-RPC error as CCC wraps it
@@ -44,4 +44,14 @@ test("pledge: a transaction the kit rejects is a bug and surfaces (review L6)", 
   assert.equal(isSessionRefusal(new SessionPolicyError("has a recipient", "session-has-recipient")), false);
   assert.equal(isSessionRefusal(new SendOutcomeUnknownError(HASH, new Error("timeout"))), false);
   assert.equal(isSessionRefusal(new Error("The session-funded pledge doesn't have the expected shape; nothing was sent.")), false);
+});
+
+test("close: the key is forgotten only after keyTx or nothingFound (review L4)", () => {
+  assert.equal(closeForgetsKey({ sweepTx: HASH, keyTx: HASH }), true);
+  assert.equal(closeForgetsKey({ keyTx: HASH }), true);
+  assert.equal(closeForgetsKey({ nothingFound: true }), true);
+  // Session cells swept, but no key cell found: keep the key for another Close
+  assert.equal(closeForgetsKey({ sweepTx: HASH }), false);
+  assert.equal(closeForgetsKey({ sweepTx: HASH, keyError: "Insufficient CKB" }), false);
+  assert.equal(closeForgetsKey({ keyError: "Insufficient CKB" }), false);
 });
