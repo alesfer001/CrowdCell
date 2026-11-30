@@ -62,6 +62,10 @@ export function sessionErrorMessage(err: unknown, fallback: string): string {
   }
   if (err instanceof SessionBalanceError) {
     if (err.reason === "no-fee-cell") return "The session's fee cell has run out.";
+    // closeSession, before anything is sent: the funding is pending, or the indexer is behind
+    if (err.reason === "not-indexed-yet") {
+      return "The node hasn't caught up with this session yet (its funding may still be confirming). Close again in a minute.";
+    }
     // Thrown before the wallet is asked to sign
     if (isNoOwnerCell(err)) {
       return "Your wallet's main address needs one plain CKB cell to sign this with. Send it a small amount and try again.";

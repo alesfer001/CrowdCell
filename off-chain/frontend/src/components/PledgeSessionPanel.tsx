@@ -201,11 +201,23 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
       if (closeForgetsKey(result)) {
         onChange(null);
         setExpanded(false);
-        toast("success", "Pledge session closed. What was left is on its way back to your wallet");
+        toast(
+          "success",
+          result.nothingFound
+            ? "Pledge session closed. Nothing was left in it."
+            : "Pledge session closed. What was left is on its way back to your wallet"
+        );
         // Look for session funds without a key again, now that this session no longer hides them
         setReloads((n) => n + 1);
+      } else if (result.keyError !== undefined) {
+        const swept = result.sweepTx ? "Swept to your wallet, but the fee cell" : "The session's fee cell";
+        toast("warning", `${swept} didn't come back: ${result.keyError}. Close again.`);
       } else {
-        toast("warning", `Swept to your wallet, but the fee cell didn't come back: ${result.keyError}. Close again.`);
+        // Swept, but no fee cell found yet (one a pledge just made may not be indexed): the key stays
+        toast(
+          "info",
+          "What was left is on its way back to your wallet. The session's fee cell wasn't found yet; close again in a minute to finish."
+        );
       }
     } catch (err) {
       console.error("Failed to close pledge session:", err);

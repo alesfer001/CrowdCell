@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ccc } from "@ckb-ccc/core";
 import { ScopeError, SendOutcomeUnknownError, SessionBalanceError, SessionPolicyError } from "ckb-session-kit";
-import { closeForgetsKey, fundingRefused, isSessionRefusal } from "./pledgeSessionErrors.ts";
+import { closeForgetsKey, fundingRefused, isSessionRefusal, sessionErrorMessage } from "./pledgeSessionErrors.ts";
 
 const HASH = "0x" + "11".repeat(32);
 // The node's JSON-RPC error as CCC wraps it
@@ -54,4 +54,10 @@ test("close: the key is forgotten only after keyTx or nothingFound (review L4)",
   assert.equal(closeForgetsKey({ sweepTx: HASH }), false);
   assert.equal(closeForgetsKey({ sweepTx: HASH, keyError: "Insufficient CKB" }), false);
   assert.equal(closeForgetsKey({ keyError: "Insufficient CKB" }), false);
+});
+
+test("close: a funding still settling gets a short message, not the kit's (review L5)", () => {
+  const msg = sessionErrorMessage(new SessionBalanceError("the session's funding transaction is pending; close again in a minute", "not-indexed-yet"), "x");
+  assert.match(msg, /Close again in a minute/);
+  assert.doesNotMatch(msg, /funding transaction is pending/);
 });
