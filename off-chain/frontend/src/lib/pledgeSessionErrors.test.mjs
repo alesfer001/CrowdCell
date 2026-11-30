@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ccc } from "@ckb-ccc/core";
-import { SendOutcomeUnknownError } from "ckb-session-kit";
-import { fundingRefused } from "./pledgeSessionErrors.ts";
+import { ScopeError, SendOutcomeUnknownError, SessionBalanceError, SessionPolicyError } from "ckb-session-kit";
+import { fundingRefused, isSessionRefusal } from "./pledgeSessionErrors.ts";
 
 const HASH = "0x" + "11".repeat(32);
 // The node's JSON-RPC error as CCC wraps it
@@ -28,4 +28,20 @@ test("open: a funding that may still land keeps the key", () => {
   assert.equal(fundingRefused(new Error("The operation was aborted due to timeout")), false);
   assert.equal(fundingRefused(new TypeError("fetch failed")), false);
   assert.equal(fundingRefused(undefined), false);
+});
+
+test("pledge: the session running low or out of scope falls back to the wallet", () => {
+  assert.equal(isSessionRefusal(new ScopeError("session expired", "session-expired")), true);
+  assert.equal(isSessionRefusal(new ScopeError("over maxPerTx", "over-max-per-tx")), true);
+  assert.equal(isSessionRefusal(new SessionBalanceError("not enough in the session")), true);
+  assert.equal(isSessionRefusal(new SessionBalanceError("no key cell", "no-fee-cell")), true);
+  assert.equal(isSessionRefusal(new SessionPolicyError("expired", "session-expired")), true);
+});
+
+test("pledge: a transaction the kit rejects is a bug and surfaces (review L6)", () => {
+  assert.equal(isSessionRefusal(new SessionPolicyError("output 1 is under the session lock", "app-tx-shape")), false);
+  assert.equal(isSessionRefusal(new SessionPolicyError("input 0 is under the owner's lock", "owner-lock-input")), false);
+  assert.equal(isSessionRefusal(new SessionPolicyError("has a recipient", "session-has-recipient")), false);
+  assert.equal(isSessionRefusal(new SendOutcomeUnknownError(HASH, new Error("timeout"))), false);
+  assert.equal(isSessionRefusal(new Error("The session-funded pledge doesn't have the expected shape; nothing was sent.")), false);
 });

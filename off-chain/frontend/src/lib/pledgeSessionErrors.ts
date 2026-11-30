@@ -34,12 +34,19 @@ export function fundingRefused(err: unknown): boolean {
 
 /**
  * Whether the session refused to pay, before anything was sent: it has expired or the
- * pledge is out of its scope (ScopeError), it can't cover the pledge or its fee
- * (SessionBalanceError), or the kit refused the transaction (SessionPolicyError). The wallet
- * can pay instead. A send whose outcome is unknown is not one of these.
+ * pledge is out of its scope (ScopeError), or it can't cover the pledge or its fee
+ * (SessionBalanceError). The wallet can pay instead. Not the kit refusing the page's
+ * transaction (SessionPolicyError "app-tx-shape", "owner-lock-input",
+ * "session-has-recipient"): that is a bug here, so it surfaces as an error rather than
+ * every pledge quietly going to the wallet. A send whose outcome is unknown is not one of
+ * these either.
  */
 export function isSessionRefusal(err: unknown): boolean {
-  return err instanceof ScopeError || err instanceof SessionBalanceError || err instanceof SessionPolicyError;
+  return (
+    err instanceof ScopeError ||
+    err instanceof SessionBalanceError ||
+    (err instanceof SessionPolicyError && err.reason === "session-expired")
+  );
 }
 
 /**
