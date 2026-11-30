@@ -68,6 +68,14 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
   // The page pays pledges from `session` only while this panel shows (testnet, a wallet
   // connected): forget it when the panel goes away (devnet switched on, wallet disconnected)
   useEffect(() => () => onChange(null), [onChange]);
+  // An Open still waiting on the wallet when the panel goes away must not hand the page its session
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // A session opened earlier in this browser stays until it is closed, so show it, but only
   // to the wallet that opened it
@@ -124,6 +132,9 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
       // A session opens once: one this browser already held (another tab) is shown instead
       if (resumed) toast("info", "This browser already has your pledge session open. Nothing was signed.");
       else toast("success", "Pledge session opened");
+      // The panel went away while the wallet asked (devnet switched on, wallet disconnected):
+      // the session is saved and shows when the panel does again
+      if (!mountedRef.current) return;
       // The wallet was switched while it asked: show the session only to the one that opened it
       if (ccc.Script.from(opened.onchain!.ownerLock).hash() === walletLockHashRef.current) onChange(opened);
       else setReloads((n) => n + 1);
