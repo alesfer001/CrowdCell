@@ -342,9 +342,14 @@ export default function CampaignDetailPage() {
             }
             throw sendError;
           }
-          toast("info", "Another pledge landed at the same moment. Updating yours to go on top of it…");
           // An RBF refusal means the winner is still in the pool: wait longer for it to commit
           const poolPending = sendError instanceof ccc.ErrorClientRBFRejected || isPoolPendingError(sendError);
+          toast(
+            "info",
+            poolPending
+              ? `Another pledge is still confirming. Yours will go on top of it once it lands, which can take a minute or two (attempt ${attempt + 1} of ${PLEDGE_ATTEMPTS})…`
+              : `Another pledge landed at the same moment. Updating yours to go on top of it (attempt ${attempt + 1} of ${PLEDGE_ATTEMPTS})…`
+          );
           const spent = campaignCell.outPoint;
           await waitForCampaignCellToMove(
             async () => !(await resolveLiveCampaignCell(client, campaign.campaignId)).cell.outPoint.eq(spent),
