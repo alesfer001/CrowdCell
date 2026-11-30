@@ -99,7 +99,27 @@ export function CampaignCard({ campaign, currentBlock, names = NO_NAMES }: Campa
 
       <p className="mt-auto font-mono text-[11px] text-ink-3 border-t border-line-2 pt-2.5">
         creator <LockName lockHash={campaign.creator} names={names} />
+        <FundedBadge count={campaign.creatorFundedCount} />
       </p>
     </Link>
+  );
+}
+
+interface FundedBadgeProps {
+  count?: number | null;
+}
+
+/** Creator reputation: campaigns funded under the creator's Vellum DID, shown only when there is at least one */
+export function FundedBadge({ count }: FundedBadgeProps) {
+  if (!count) return null;
+  const label = `${count} campaign${count === 1 ? "" : "s"} funded on CrowdCell (Vellum claims on the creator's DID)`;
+  return (
+    <span
+      title={label}
+      aria-label={label}
+      className="ml-1.5 inline-block px-1.5 rounded border border-ok/40 text-ok whitespace-nowrap"
+    >
+      ✓ {count} funded
+    </span>
   );
 }

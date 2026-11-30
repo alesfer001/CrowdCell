@@ -31,6 +31,8 @@ export interface Campaign {
   creatorLockScript?: CreatorLockScript | null;
   /** Optional Vellum identity selected and committed at campaign creation */
   creatorDid?: string | null;
+  /** Campaigns funded under the creator's DID, counted from CrowdCell's Vellum claims; null when unknown */
+  creatorFundedCount?: number | null;
   title?: string;
   description?: string;
   /** Category slug (see lib/categories.ts); null for campaigns created before categories */

@@ -5,6 +5,7 @@ import { Campaign, Pledge, Receipt } from "./types";
 import { categorySlug } from "./categories";
 import { parseCampaignFilter, matchesCampaignFilter } from "./search";
 import { CellNameResolver, parseCellNameRequest } from "./cellNames";
+import type { CreatorReputation } from "./claims/reputation";
 import {
   canReclaimDeposits,
   computeEffectiveStatus,
@@ -24,12 +25,18 @@ export class IndexerAPI {
   private app: express.Application;
   private indexer: CampaignIndexer;
   private cellNames: CellNameResolver | null;
+  private reputation: CreatorReputation | null;
   private server: ReturnType<typeof this.app.listen> | null = null;
 
-  constructor(indexer: CampaignIndexer, cellNames: CellNameResolver | null = null) {
+  constructor(
+    indexer: CampaignIndexer,
+    cellNames: CellNameResolver | null = null,
+    reputation: CreatorReputation | null = null,
+  ) {
     this.app = express();
     this.indexer = indexer;
     this.cellNames = cellNames;
+    this.reputation = reputation;
 
     this.setupMiddleware();
     this.setupRoutes();
@@ -252,6 +259,8 @@ export class IndexerAPI {
       creator: c.creatorLockHash,
       creatorLockScript: c.creatorLockScript || null,
       creatorDid: c.creatorDid || null,
+      // Campaigns funded under the creator's DID, from CrowdCell's Vellum claims; null when unknown or no DID
+      creatorFundedCount: this.reputation?.fundedCount(c.creatorDid) ?? null,
       title: c.title,
       description: c.description,
       category: categorySlug(c.category),

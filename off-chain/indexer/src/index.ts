@@ -8,6 +8,7 @@ import { createFinalizationBot, loadContractConfig, readIntSetting, readNetwork 
 import { loadCampaignClaimConfig } from "./claims/config";
 import { createCampaignClaimSigner } from "./claims/issuer";
 import { CampaignClaimService } from "./claims/service";
+import { CreatorReputation } from "./claims/reputation";
 
 /**
  * Main entry point for the indexer service
@@ -74,6 +75,7 @@ async function main() {
   }
 
   let campaignClaimIssuer: CampaignClaimService | null = null;
+  let creatorReputation: CreatorReputation | null = null;
   try {
     const campaignClaimConfig = loadCampaignClaimConfig(
       process.env,
@@ -92,6 +94,11 @@ async function main() {
         campaignClaimConfig,
       );
       console.log("Vellum campaign claim issuer initialized");
+      creatorReputation = new CreatorReputation(
+        indexer.getClient(),
+        campaignClaimConfig.issuerDid,
+        () => db.getAllCampaigns().flatMap((c) => (c.creator_did ? [c.creator_did] : [])),
+      );
     } else {
       console.log("CrowdCell Vellum issuer settings not set — claim issuance disabled");
     }
@@ -109,7 +116,7 @@ async function main() {
     if (Date.now() - knownLocks.at > 60_000) knownLocks = { at: Date.now(), hashes: indexer.getKnownLockHashes() };
     return knownLocks.hashes;
   };
-  const api = new IndexerAPI(indexer, new CellNameResolver(network, getKnownLocks));
+  const api = new IndexerAPI(indexer, new CellNameResolver(network, getKnownLocks), creatorReputation);
   api.start(PORT);
 
   // Initial indexing
@@ -124,6 +131,7 @@ async function main() {
   // Start background polling
   indexer.startBackgroundIndexing(CAMPAIGN_CODE_HASH, PLEDGE_CODE_HASH, POLL_INTERVAL, RECEIPT_CODE_HASH || undefined, PLEDGE_LOCK_CODE_HASH || undefined);
   campaignClaimIssuer?.start(POLL_INTERVAL);
+  creatorReputation?.start(POLL_INTERVAL);
 
   console.log("\nIndexer is ready!");
   console.log(`API available at http://localhost:${PORT}`);
@@ -133,6 +141,7 @@ async function main() {
   function shutdown() {
     console.log("\nShutting down indexer...");
     campaignClaimIssuer?.stop();
+    creatorReputation?.stop();
     indexer.stopBackgroundIndexing();
     api.stop();
     db.close();
