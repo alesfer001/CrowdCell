@@ -156,22 +156,25 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
       if (result.failed > 0) {
         // Refused sweeps leave their funds where they were: keep the offer, so it can be retried
         const swept = result.recovered > BigInt(0) ? `${formatCost(result.recovered)} CKB is on its way back to your wallet, but ` : "";
-        // A fault no retry fixes (no plain cell left at the main address) stopped the sweeps
-        const why = result.error
-          ? ` ${sessionErrorMessage(result.error, "Sweeping stopped.")}`
-          : " Their funds are still there; try again in a minute.";
+        // `error` comes only after a sweep was sent, or may have been. "no-owner-cell" then
+        // means those sweeps hold the plain cell (the kit never reuses one): once they commit,
+        // their change is the next, so waiting works and sending CKB isn't needed.
+        let why = "";
+        if (isNoOwnerCell(result.error)) {
+          why = " The sweeps already sent are using your wallet's plain cell: wait a minute or two for them to commit, then sweep again.";
+        } else if (result.error) {
+          why = ` ${sessionErrorMessage(result.error, "Sweeping stopped.")}`;
+        } else if (unknown.length === 0) {
+          why = " Their funds are still there; try again in a minute.";
+        }
         const pending =
           unknown.length > 0
             ? ` The node didn't confirm ${unknown.length} sweep(s) (${unknown.map((h) => formatHash(h)).join(", ")}); they may still go through, so check before sweeping again.`
             : "";
         toast("warning", `${swept}${result.failed} session(s) couldn't be swept.${why}${pending}`);
-        if (isNoOwnerCell(result.error) && minProof !== null) setProofNeeded(minProof);
-        // `failed` counts the sessions left
-        setLost((found) =>
-          found === null
-            ? null
-            : { amount: found.amount - result.recovered, cells: found.cells - result.cells, sessions: result.failed }
-        );
+        // Look again rather than subtract from the amounts read at load, which may be stale
+        // (the swept cells are now known to be spent, so only what is still left shows)
+        setReloads((n) => n + 1);
       } else {
         toast(
           result.cells === 0 ? "info" : "success",

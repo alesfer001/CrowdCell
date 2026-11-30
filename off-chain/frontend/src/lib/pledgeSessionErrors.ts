@@ -66,9 +66,11 @@ export function sessionErrorMessage(err: unknown, fallback: string): string {
     if (err.reason === "not-indexed-yet") {
       return "The node hasn't caught up with this session yet (its funding may still be confirming). Close again in a minute.";
     }
-    // Thrown before the wallet is asked to sign
+    // Thrown before the wallet is asked to sign. The cell must hold at least what a cell under
+    // the wallet's lock occupies: 63 CKB for JoyID or Omnilock (22-byte args), 61 for a
+    // standard secp256k1 address (20-byte args). The sweep's fee comes from the session cells.
     if (isNoOwnerCell(err)) {
-      return "Your wallet's main address needs one plain CKB cell to sign this with. Send it a small amount and try again.";
+      return "Your wallet's main address needs one plain CKB cell to sign this with. Send it at least 63 CKB (61 for a standard CKB address), wait for it to arrive, and try again. Nothing was signed.";
     }
   }
   if (err instanceof SessionPolicyError) {

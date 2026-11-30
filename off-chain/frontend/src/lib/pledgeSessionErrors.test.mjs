@@ -61,3 +61,9 @@ test("close: a funding still settling gets a short message, not the kit's (revie
   assert.match(msg, /Close again in a minute/);
   assert.doesNotMatch(msg, /funding transaction is pending/);
 });
+
+test("no-owner-cell names a concrete minimum, not \"a small amount\" (review M2)", () => {
+  const msg = sessionErrorMessage(new SessionBalanceError("no plain cell", "no-owner-cell"), "x");
+  assert.match(msg, /at least 63 CKB/);
+  assert.doesNotMatch(msg, /small amount/);
+});
