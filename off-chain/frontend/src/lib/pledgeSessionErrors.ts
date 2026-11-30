@@ -1,9 +1,36 @@
+import { ccc } from "@ckb-ccc/core";
 import { ScopeError, SendOutcomeUnknownError, SessionBalanceError, SessionPolicyError, SessionStoreConflict } from "ckb-session-kit";
 
 /**
  * How the pledge session code reads ckb-session-kit's errors. Packages only, no app imports,
  * so node --test runs it as is (pledgeSessionErrors.test.mjs).
  */
+
+/** A node's refusal of a transaction: it is not in the pool and won't be (not a duplicate) */
+const NODE_REFUSAL =
+  /PoolIsFull|PoolRejected(?!DuplicatedTransaction)\w*|TransactionFailedToResolve|TransactionFailedToVerify|TransactionExpired/;
+
+/**
+ * Whether a failed session funding certainly isn't on its way, so its key can be forgotten:
+ * only a refusal recognised here (CCC's error classes, or the node's refusal codes). The kit
+ * rethrows the send's own error when its status lookup answered "unknown", which a
+ * load-balanced RPC can answer for a transaction another of its nodes just took, so a
+ * timeout or any other error keeps the key, and Close settles it later. Forgetting a key
+ * whose funding then lands loses its fee cell for good; keeping one costs a Close.
+ */
+export function fundingRefused(err: unknown): boolean {
+  if (err instanceof SendOutcomeUnknownError) return false;
+  if (
+    err instanceof ccc.ErrorClientVerification ||
+    err instanceof ccc.ErrorClientResolveUnknown ||
+    err instanceof ccc.ErrorClientRBFRejected ||
+    err instanceof ccc.ErrorClientMaxFeeRateExceeded // CCC's own check: never sent
+  ) {
+    return true;
+  }
+  if (err instanceof ccc.ErrorClientDuplicatedTransaction) return false;
+  return NODE_REFUSAL.test(err instanceof Error ? err.message : String(err));
+}
 
 /**
  * Whether the session refused to pay, before anything was sent: it has expired or the
