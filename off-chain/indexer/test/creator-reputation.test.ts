@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ccc } from "@ckb-ccc/core";
-import { CreatorReputation, REPUTATION_TTL_MS, type FundedClaimReader } from "../src/claims/reputation";
+import { CreatorReputation, REPUTATION_RETRY_MS, REPUTATION_TTL_MS, type FundedClaimReader } from "../src/claims/reputation";
 
 const ISSUER = "did:ckb:issuer";
 const ALICE = "did:ckb:alice";
@@ -73,15 +73,26 @@ test("reuses a count until the TTL passes", async () => {
   assert.equal(rep.fundedCount(ALICE), 2);
 });
 
-test("a failed read keeps the last count and doesn't stop the others", async () => {
+test("a failed read keeps the last count, waits before retrying, and doesn't stop the others", async () => {
   let now = 0;
   const failing = new Set<string>();
-  const { read } = reader({ [ALICE]: [claim("11")], [BOB]: [claim("21")] }, failing);
+  const byDid = { [ALICE]: [claim("11")], [BOB]: [claim("21")] };
+  const { read, calls } = reader(byDid, failing);
   const rep = new CreatorReputation(client, ISSUER, () => [ALICE, BOB], read, () => now);
   await rep.refresh();
   failing.add(ALICE);
+  byDid[BOB].push(claim("22"));
   now += REPUTATION_TTL_MS;
   await rep.refresh();
   assert.equal(rep.fundedCount(ALICE), 1);
-  assert.equal(rep.fundedCount(BOB), 1);
+  assert.equal(rep.fundedCount(BOB), 2);
+
+  const aliceReads = () => calls.filter((c) => c.did === ALICE).length;
+  const before = aliceReads();
+  now += REPUTATION_RETRY_MS - 1;
+  await rep.refresh();
+  assert.equal(aliceReads(), before);
+  now += 1;
+  await rep.refresh();
+  assert.equal(aliceReads(), before + 1);
 });

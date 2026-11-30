@@ -82,6 +82,12 @@ async function main() {
       CAMPAIGN_CODE_HASH,
     );
     if (campaignClaimConfig) {
+      // Reading counts needs only the issuer DID, so badges work even if the signer fails to start
+      creatorReputation = new CreatorReputation(
+        indexer.getClient(),
+        campaignClaimConfig.issuerDid,
+        () => db.getAllCampaigns().flatMap((c) => (c.creator_did ? [c.creator_did] : [])),
+      );
       console.log("Initializing Vellum campaign claim issuer...");
       const issuerSigner = await createCampaignClaimSigner(
         indexer.getClient(),
@@ -94,11 +100,6 @@ async function main() {
         campaignClaimConfig,
       );
       console.log("Vellum campaign claim issuer initialized");
-      creatorReputation = new CreatorReputation(
-        indexer.getClient(),
-        campaignClaimConfig.issuerDid,
-        () => db.getAllCampaigns().flatMap((c) => (c.creator_did ? [c.creator_did] : [])),
-      );
     } else {
       console.log("CrowdCell Vellum issuer settings not set — claim issuance disabled");
     }

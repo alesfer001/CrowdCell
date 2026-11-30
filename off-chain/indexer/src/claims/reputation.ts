@@ -5,8 +5,14 @@ import {
   parseCrowdcellCampaignFundedClaimPayload,
 } from "./schema";
 
-/** How long a creator's count is reused before the claims are read again. Claims only change at finalization. */
+/**
+ * How long a creator's count is reused before the claims are read again. A new claim lands a few blocks after its
+ * campaign finalizes, so a card can show the old count for up to this long.
+ */
 export const REPUTATION_TTL_MS = 10 * 60 * 1000;
+
+/** How long to wait before reading a creator's claims again after a failed read. */
+export const REPUTATION_RETRY_MS = 60 * 1000;
 
 /** Reads the live claims of one subject DID from one issuer, as the Vellum SDK's `readClaims` does. */
 export type FundedClaimReader = (props: {
@@ -30,6 +36,7 @@ const sdkReadClaims: FundedClaimReader = async (props) => {
  */
 export class CreatorReputation {
   private readonly counts = new Map<string, { count: number; at: number }>();
+  private readonly failedAt = new Map<string, number>();
   private refreshing = false;
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -58,9 +65,13 @@ export class CreatorReputation {
       for (const did of new Set(this.getCreatorDids())) {
         const known = this.counts.get(did);
         if (known && this.now() - known.at < REPUTATION_TTL_MS) continue;
+        const failed = this.failedAt.get(did);
+        if (failed !== undefined && this.now() - failed < REPUTATION_RETRY_MS) continue;
         try {
           this.counts.set(did, { count: await this.countFunded(did), at: this.now() });
+          this.failedAt.delete(did);
         } catch (error) {
+          this.failedAt.set(did, this.now());
           console.warn(`Vellum reputation: could not read claims for ${did}:`, error instanceof Error ? error.message : error);
         }
       }
