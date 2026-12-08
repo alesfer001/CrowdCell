@@ -39,6 +39,7 @@ import { SkeletonDetailPage } from "@/components/Skeleton";
 import { useIndexerReady, IndexerWaitNotice } from "@/components/IndexerStatus";
 import { useCellNames } from "@/components/CellName";
 import { VellumIdentityLink } from "@/components/VellumIdentityLink";
+import { FundedBadge } from "@/components/FundedBadge";
 import { PledgeSessionPanel } from "@/components/PledgeSessionPanel";
 import { PledgeSession, pledgeSessionUnusable, sendPledgeWithSession } from "@/lib/pledgeSession";
 import { campaignCellWaitMs, isPoolPendingError, waitForCampaignCellToMove } from "@/lib/pledgeRetry";
@@ -945,7 +946,10 @@ export default function CampaignDetailPage() {
 
               {campaign.creatorDid && (
                 <div>
-                  <p className="text-sm text-ink-3 mb-1">Vellum identity</p>
+                  <p className="text-sm text-ink-3 mb-1">
+                    Vellum identity
+                    <FundedBadge count={campaign.creatorFundedCount} className="font-mono text-xs" />
+                  </p>
                   <VellumIdentityLink did={campaign.creatorDid} />
                 </div>
               )}
