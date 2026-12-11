@@ -271,9 +271,6 @@ export default function CreateCampaignPage() {
         );
       }
 
-      console.log("Inputs:", tx.inputs.length, "Outputs:", tx.outputs.length);
-      console.log("First input outpoint:", tx.inputs[0].previousOutput.txHash, tx.inputs[0].previousOutput.index);
-
       // Compute TypeID args: blake2b(molecule_serialized_first_input || output_index_u64_le)
       const firstInput = ccc.CellInput.from(tx.inputs[0]);
       const hasher = new ccc.HasherCkb();
@@ -283,11 +280,8 @@ export default function CreateCampaignPage() {
       // recognise the pledge cells it accumulates.
       const typeArgs = campaignTypeArgs(hasher.digest(), CONTRACTS.pledgeLock.codeHash);
       tx.outputs[0].type!.args = ccc.hexFrom(typeArgs);
-      console.log("Campaign type args:", typeArgs);
 
-      console.log("Sending transaction...");
       const hash = await signer.sendTransaction(tx);
-      console.log("TX hash:", hash);
       toast("success", "Campaign created!");
 
       // Poll indexer until the new campaign appears, then redirect
