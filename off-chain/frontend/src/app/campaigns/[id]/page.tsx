@@ -41,7 +41,7 @@ import { useCellNames } from "@/components/CellName";
 import { VellumIdentityLink } from "@/components/VellumIdentityLink";
 import { FundedBadge } from "@/components/FundedBadge";
 import { PledgeSessionPanel } from "@/components/PledgeSessionPanel";
-import { PledgeSession, pledgeSessionUnusable, sendPledgeWithSession } from "@/lib/pledgeSession";
+import { PledgeSession, isSessionRefusal, pledgeSessionUnusable, sendPledgeWithSession } from "@/lib/pledgeSession";
 import { campaignCellWaitMs, isPoolPendingError, waitForCampaignCellToMove } from "@/lib/pledgeRetry";
 
 type PledgeSortMode = "recent" | "amount";
@@ -337,6 +337,16 @@ export default function CampaignDetailPage() {
             ? await sendPledgeWithSession(session, client, tx, backerLockScript)
             : await signer.sendTransaction(tx);
         } catch (sendError) {
+          // The session can still refuse here (it expired or ran low while this pledge waited
+          // for the campaign cell): pledge from the wallet instead. Nothing was sent, so this
+          // isn't a lost race and doesn't use up an attempt.
+          if (session && isSessionRefusal(sendError)) {
+            console.warn("The pledge session refused this pledge:", sendError);
+            session = null;
+            toast("info", "Your pledge session can't pay this pledge. Pledging from your wallet instead.");
+            attempt--;
+            continue;
+          }
           if (attempt >= PLEDGE_ATTEMPTS || !isInputAlreadySpentError(sendError)) {
             if (isInputAlreadySpentError(sendError)) {
               throw new Error("Other pledges kept landing first. Please try again in a moment.");
@@ -800,6 +810,7 @@ export default function CampaignDetailPage() {
             {signer && IS_TESTNET && !isDevnet && (
               <PledgeSessionPanel
                 signer={signer}
+                walletLockHash={walletLockHash}
                 canOpen={canPledge}
                 session={pledgeSession}
                 onChange={setPledgeSession}

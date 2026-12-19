@@ -42,12 +42,14 @@ test("returns true as soon as the campaign cell moves", async () => {
 });
 
 test("keeps polling past the old 30 s budget when given the pool wait", async () => {
-  // Scaled down 1000x: the cell moves after 45 "seconds", inside a 90 s wait, outside 30 s
+  // Scaled down 100x: the cell moves after 45 "seconds", inside a 90 s wait, outside 30 s.
+  // Not 1000x: on Windows a short setTimeout can run ~15 ms late, enough for the last
+  // poll of a 30 ms wait to land past 45 ms (seen failing about 1 run in 3).
   const start = Date.now();
-  const hasMoved = async () => Date.now() - start >= 45;
-  assert.equal(await waitForCampaignCellToMove(hasMoved, 30, 2), false);
+  const hasMoved = async () => Date.now() - start >= 450;
+  assert.equal(await waitForCampaignCellToMove(hasMoved, 300, 20), false);
   const start2 = Date.now();
-  assert.equal(await waitForCampaignCellToMove(async () => Date.now() - start2 >= 45, 90, 2), true);
+  assert.equal(await waitForCampaignCellToMove(async () => Date.now() - start2 >= 450, 900, 20), true);
 });
 
 test("gives up quietly when the cell never moves", async () => {
