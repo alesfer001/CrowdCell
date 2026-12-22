@@ -29,8 +29,8 @@ interface CampaignUpdatesProps {
   isCreator: boolean;
 }
 
-/** What is in flight: publishing, or deleting the update created by `txHash` */
-type Busy = { kind: "publish" } | { kind: "delete"; txHash: string };
+/** What is in flight, and whether it waits for the wallet or, once sent, for the indexer to show it */
+type Busy = ({ kind: "publish" } | { kind: "delete"; txHash: string }) & { phase: "wallet" | "indexing" };
 
 /**
  * The creator's updates on a campaign, with the form to publish one when the creator is connected.
@@ -40,6 +40,7 @@ export function CampaignUpdates({ campaign, currentBlock, signer, isCreator }: C
   const { toast } = useToast();
   const [updates, setUpdates] = useState<CampaignUpdate[]>([]);
   const [failed, setFailed] = useState(false);
+  const [partial, setPartial] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<Busy | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -52,9 +53,10 @@ export function CampaignUpdates({ campaign, currentBlock, signer, isCreator }: C
 
   const load = useCallback(async (): Promise<CampaignUpdate[] | null> => {
     try {
-      const list = await fetchCampaignUpdates(id);
+      const { updates: list, partial: incomplete } = await fetchCampaignUpdates(id);
       if (mounted.current) {
         setUpdates(list);
+        setPartial(incomplete);
         setFailed(false);
       }
       return list;
@@ -76,13 +78,17 @@ export function CampaignUpdates({ campaign, currentBlock, signer, isCreator }: C
     setBusy(action);
     try {
       const hash = await send();
-      if (action.kind === "publish") setText("");
+      if (mounted.current) {
+        if (action.kind === "publish") setText("");
+        setBusy({ ...action, phase: "indexing" });
+      }
       toast("success", action.kind === "publish" ? "Update sent. It shows here in about a minute." : "Deleting the update. Its CKB is on its way back to you.");
       for (let i = 0; i < REFRESH_ATTEMPTS && mounted.current; i++) {
         await new Promise((r) => setTimeout(r, REFRESH_INTERVAL_MS));
         const list = await load();
-        if (list && done(list, hash)) break;
+        if (list && done(list, hash)) return;
       }
+      if (mounted.current) toast("info", "Sent, but not showing yet. Reload the page in a few minutes.");
     } catch (err) {
       console.error(`Failed to ${action.kind} update:`, err);
       if (isWalletCancel(err)) toast("warning", "Transaction was cancelled");
@@ -101,7 +107,7 @@ export function CampaignUpdates({ campaign, currentBlock, signer, isCreator }: C
     e.preventDefault();
     if (!signer || !typeId) return;
     run(
-      { kind: "publish" },
+      { kind: "publish", phase: "wallet" },
       () => sendCampaignUpdate(signer, typeId, text),
       (list, hash) => list.some((u) => u.txHash.toLowerCase() === hash.toLowerCase())
     );
@@ -110,14 +116,14 @@ export function CampaignUpdates({ campaign, currentBlock, signer, isCreator }: C
   function handleDelete(update: CampaignUpdate) {
     if (!signer) return;
     run(
-      { kind: "delete", txHash: update.txHash },
+      { kind: "delete", txHash: update.txHash, phase: "wallet" },
       () => sendDeleteUpdate(signer, update),
       (list) => !list.some((u) => u.txHash === update.txHash && u.index === update.index)
     );
   }
 
   const canPublish = isCreator && !!signer && !!typeId && !!creatorLock;
-  if (!canPublish && updates.length === 0) return null;
+  if (!canPublish && updates.length === 0 && !partial) return null;
 
   const bytes = updateTextBytes(text);
   const tooLong = bytes > MAX_UPDATE_BYTES;
@@ -138,7 +144,7 @@ export function CampaignUpdates({ campaign, currentBlock, signer, isCreator }: C
             rows={4}
             placeholder="What changed since the last one?"
             className="w-full px-4 py-2 border border-line rounded-lg bg-surface-2 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-vertical"
-            disabled={busy !== null}
+            disabled={busy?.kind === "publish" && busy.phase === "wallet"}
           />
           <div className="flex justify-between gap-3 mt-1 text-xs text-ink-3">
             <p>
@@ -155,15 +161,19 @@ export function CampaignUpdates({ campaign, currentBlock, signer, isCreator }: C
             disabled={busy !== null || bytes === 0 || tooLong}
             className="mt-3 px-4 py-2 font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px]"
           >
-            {busy?.kind === "publish" ? "Publishing..." : "Publish update"}
+            {busy?.kind !== "publish" ? "Publish update" : busy.phase === "wallet" ? "Waiting for wallet…" : "Sent, updating…"}
           </button>
         </form>
       )}
 
       {failed && <p className="text-sm text-ink-3 mb-3">Couldn&apos;t load the latest updates.</p>}
 
+      {partial && !failed && (
+        <p className="text-sm text-ink-3 mb-3">Some updates are still being checked. Reload in a moment to see them.</p>
+      )}
+
       {updates.length === 0 ? (
-        !failed && <p className="text-sm text-ink-3">No updates yet.</p>
+        !failed && !partial && <p className="text-sm text-ink-3">No updates yet.</p>
       ) : (
         <ul className="divide-y divide-line">
           {updates.map((update) => {
@@ -197,7 +207,7 @@ export function CampaignUpdates({ campaign, currentBlock, signer, isCreator }: C
                           disabled={busy !== null}
                           className="py-1 text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
                         >
-                          {deleting ? "Deleting..." : `Delete and get ${shannonsToCKB(update.capacity)} CKB back`}
+                          {deleting ? (busy.phase === "wallet" ? "Waiting for wallet…" : "Sent, updating…") : `Delete and get ${shannonsToCKB(update.capacity)} CKB back`}
                         </button>
                         {!deleting && (
                           <button type="button" onClick={() => setConfirming(null)} className="py-1 hover:underline">

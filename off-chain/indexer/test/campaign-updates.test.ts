@@ -15,7 +15,7 @@ const STRANGER = lock("33");
 function chain(updates: { tx: string; spends: ReturnType<typeof lock>; data: string; block?: bigint }[]) {
   const txs = new Map<string, unknown>();
   const cells = updates.map(({ tx, spends, data, block = 100n }, i) => {
-    const funding = hash((0xe0 + i).toString(16));
+    const funding = `0xee${i.toString(16).padStart(62, "0")}` as ccc.Hex;
     txs.set(funding, { transaction: ccc.Transaction.from({ outputs: [{ capacity: 1n, lock: spends as never }], outputsData: ["0x"] }), blockNumber: 1n });
     const transaction = ccc.Transaction.from({
       inputs: [{ previousOutput: { txHash: funding, index: 0 } }],
@@ -39,7 +39,7 @@ function chain(updates: { tx: string; spends: ReturnType<typeof lock>; data: str
 test("reads what the frontend writes, line breaks and Chinese included", async () => {
   const text = "Week 1\n\n第一周完成";
   const { client } = chain([{ tx: hash("a1"), spends: CREATOR, data: updateDataHex(CAMPAIGN, text), block: 42n }]);
-  const updates = await new CampaignUpdatesReader(client).list(CAMPAIGN, CREATOR);
+  const { updates } = await new CampaignUpdatesReader(client).list(CAMPAIGN, CREATOR);
   assert.equal(updates.length, 1);
   assert.equal(updates[0].text, text);
   assert.equal(updates[0].createdAt, "42");
@@ -50,7 +50,7 @@ test("attack: a stranger's cell under the creator's lock is not shown", async ()
     { tx: hash("a1"), spends: STRANGER, data: updateDataHex(CAMPAIGN, "Send CKB to my new address") },
     { tx: hash("a2"), spends: CREATOR, data: updateDataHex(CAMPAIGN, "Real update") },
   ]);
-  const updates = await new CampaignUpdatesReader(client).list(CAMPAIGN, CREATOR);
+  const { updates } = await new CampaignUpdatesReader(client).list(CAMPAIGN, CREATOR);
   assert.deepEqual(updates.map((u) => u.text), ["Real update"]);
 });
 
@@ -62,18 +62,50 @@ test("ignores other campaigns, empty, oversized and invalid text", () => {
   assert.equal(parseUpdateText("0x", CAMPAIGN), null);
 });
 
-test("caches briefly, and doesn't cache a failure", async () => {
+test("attack: a flood of fakes newer than the real update delays it but can't hide it", async () => {
+  const tx = (i: number) => `0x${(i + 1).toString(16).padStart(64, "0")}` as ccc.Hex;
+  const fakes = Array.from({ length: 450 }, (_, i) => ({ tx: tx(i), spends: STRANGER, data: updateDataHex(CAMPAIGN, "x") }));
+  const { client } = chain([...fakes, { tx: hash("a2"), spends: CREATOR, data: updateDataHex(CAMPAIGN, "Real update") }]);
   let now = 0;
-  const { client, txs, searches } = chain([{ tx: hash("a1"), spends: CREATOR, data: updateDataHex(CAMPAIGN, "hi") }]);
+  const reader = new CampaignUpdatesReader(client, () => now);
+  const first = await reader.list(CAMPAIGN, CREATOR);
+  assert.deepEqual(first, { updates: [], partial: true });
+  let last = first;
+  for (let i = 0; i < 10 && last.partial; i++) {
+    now += 11_000;
+    last = await reader.list(CAMPAIGN, CREATOR);
+  }
+  assert.deepEqual(last.updates.map((u) => u.text), ["Real update"]);
+  assert.equal(last.partial, false);
+});
+
+test("one cell that can't be checked doesn't take the others down, and is retried", async () => {
+  let now = 0;
+  const { client, txs } = chain([
+    { tx: hash("a1"), spends: CREATOR, data: updateDataHex(CAMPAIGN, "unreachable for now") },
+    { tx: hash("a2"), spends: CREATOR, data: updateDataHex(CAMPAIGN, "fine") },
+  ]);
   const reader = new CampaignUpdatesReader(client, () => now);
   const saved = txs.get(hash("a1"));
   txs.delete(hash("a1"));
-  await assert.rejects(reader.list(CAMPAIGN, CREATOR));
+  const broken = await reader.list(CAMPAIGN, CREATOR);
+  assert.deepEqual([broken.updates.map((u) => u.text), broken.partial], [["fine"], true]);
   txs.set(hash("a1"), saved);
-  assert.equal((await reader.list(CAMPAIGN, CREATOR)).length, 1);
+  now += 11_000;
+  const healed = await reader.list(CAMPAIGN, CREATOR);
+  assert.deepEqual([healed.updates.length, healed.partial], [2, false]);
+});
+
+test("callers share one read, even one that outlasts the cache", async () => {
+  let now = 0;
+  const { client, searches } = chain([{ tx: hash("a1"), spends: CREATOR, data: updateDataHex(CAMPAIGN, "hi") }]);
+  const reader = new CampaignUpdatesReader(client, () => now);
+  const first = reader.list(CAMPAIGN, CREATOR);
+  now += 60_000;
+  await Promise.all([first, reader.list(CAMPAIGN, CREATOR)]);
   await reader.list(CAMPAIGN, CREATOR);
-  assert.equal(searches(), 2);
+  assert.equal(searches(), 1);
   now += 11_000;
   await reader.list(CAMPAIGN, CREATOR);
-  assert.equal(searches(), 3);
+  assert.equal(searches(), 2);
 });

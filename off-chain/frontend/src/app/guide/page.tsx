@@ -146,7 +146,7 @@ export default function GuidePage() {
         </p>
         <p>
           Post updates from the campaign page while it runs and after it ends. Each one is stored on-chain, so it locks
-          a small deposit that you get back if you delete it.
+          a deposit too: roughly 100 CKB, plus 1 CKB per character. You get it back if you delete the update.
         </p>
         <p>
           Follow progress under{" "}

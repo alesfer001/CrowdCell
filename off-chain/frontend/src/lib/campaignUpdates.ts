@@ -11,6 +11,15 @@ const MARKER_AND_VERSION = "434355504441544501";
 /** Longest update text the indexer shows, in UTF-8 bytes */
 export const MAX_UPDATE_BYTES = 2000;
 
+/** Inputs the indexer looks at to see that the creator published an update */
+const MAX_INPUTS_CHECKED = 10;
+
+/** A campaign's updates; `partial` when the indexer couldn't check some cells yet */
+export interface CampaignUpdateList {
+  updates: CampaignUpdate[];
+  partial: boolean;
+}
+
 /** One update from the indexer */
 export interface CampaignUpdate {
   txHash: string;
@@ -50,8 +59,9 @@ export async function sendCampaignUpdate(signer: ccc.Signer, campaignTypeId: str
   await tx.completeInputsByCapacity(signer);
   await tx.completeFeeBy(signer, 1000);
   // The indexer takes an update as the creator's only when it spends one of the creator's cells
-  if (!(await transactionUsesLockInput(signer.client, tx, lock))) {
-    throw new Error("Your main address has no CKB to publish from. Send it some and try again.");
+  const checked = ccc.Transaction.from({ inputs: tx.inputs.slice(0, MAX_INPUTS_CHECKED) });
+  if (!(await transactionUsesLockInput(signer.client, checked, lock))) {
+    throw new Error("The update has to be paid from the address that created the campaign. Move some CKB to it and try again.");
   }
   return signer.sendTransaction(tx);
 }

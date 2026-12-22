@@ -1,4 +1,4 @@
-import type { CampaignUpdate } from "./campaignUpdates";
+import type { CampaignUpdateList } from "./campaignUpdates";
 import { Campaign, IndexerStatus, Pledge, Receipt, WalletCampaign, WalletPledgePosition } from "./types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
@@ -69,10 +69,10 @@ export async function fetchWalletPledges(lockHash: string): Promise<WalletPledge
 /**
  * Fetch the creator's updates on a campaign, newest first
  */
-export async function fetchCampaignUpdates(campaignId: string): Promise<CampaignUpdate[]> {
+export async function fetchCampaignUpdates(campaignId: string): Promise<CampaignUpdateList> {
   const res = await apiFetch(`${API_BASE}/campaigns/${encodeURIComponent(campaignId)}/updates`);
   // An indexer that predates updates has no such route
-  if (res.status === 404) return [];
+  if (res.status === 404) return { updates: [], partial: false };
   if (!res.ok) {
     throw new Error(`Failed to fetch updates: ${res.statusText}`);
   }

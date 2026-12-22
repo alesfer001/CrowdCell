@@ -126,7 +126,7 @@ export class IndexerAPI {
           return res.status(404).json({ error: "Campaign not found" });
         }
         if (!this.updates || !campaign.campaignTypeId || !campaign.creatorLockScript) {
-          return res.json([]);
+          return res.json({ updates: [], partial: false });
         }
         res.json(await this.updates.list(campaign.campaignTypeId, campaign.creatorLockScript));
       } catch (error: any) {
