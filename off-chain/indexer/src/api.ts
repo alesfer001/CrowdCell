@@ -5,6 +5,7 @@ import { Campaign, Pledge, Receipt } from "./types";
 import { categorySlug } from "./categories";
 import { parseCampaignFilter, matchesCampaignFilter } from "./search";
 import { CellNameResolver, parseCellNameRequest } from "./cellNames";
+import type { CampaignUpdatesReader } from "./campaignUpdates";
 import type { CreatorReputation } from "./claims/reputation";
 import {
   canReclaimDeposits,
@@ -26,17 +27,20 @@ export class IndexerAPI {
   private indexer: CampaignIndexer;
   private cellNames: CellNameResolver | null;
   private reputation: CreatorReputation | null;
+  private updates: CampaignUpdatesReader | null;
   private server: ReturnType<typeof this.app.listen> | null = null;
 
   constructor(
     indexer: CampaignIndexer,
     cellNames: CellNameResolver | null = null,
     reputation: CreatorReputation | null = null,
+    updates: CampaignUpdatesReader | null = null,
   ) {
     this.app = express();
     this.indexer = indexer;
     this.cellNames = cellNames;
     this.reputation = reputation;
+    this.updates = updates;
 
     this.setupMiddleware();
     this.setupRoutes();
@@ -109,6 +113,22 @@ export class IndexerAPI {
         const pledges = this.indexer.getPledgesForCampaign(req.params.id);
 
         res.json(pledges.map((p) => this.serializePledge(p)));
+      } catch (error: any) {
+        res.status(500).json({ error: error.message });
+      }
+    });
+
+    // The creator's updates on a campaign, newest first, read from the chain
+    this.app.get("/campaigns/:id/updates", async (req, res) => {
+      try {
+        const campaign = this.indexer.getCampaign(req.params.id);
+        if (!campaign) {
+          return res.status(404).json({ error: "Campaign not found" });
+        }
+        if (!this.updates || !campaign.campaignTypeId || !campaign.creatorLockScript) {
+          return res.json([]);
+        }
+        res.json(await this.updates.list(campaign.campaignTypeId, campaign.creatorLockScript));
       } catch (error: any) {
         res.status(500).json({ error: error.message });
       }

@@ -145,6 +145,10 @@ export default function GuidePage() {
           pledge form shows the full breakdown before they sign.
         </p>
         <p>
+          Post updates from the campaign page while it runs and after it ends. Each one is stored on-chain, so it locks
+          a small deposit that you get back if you delete it.
+        </p>
+        <p>
           Follow progress under{" "}
           <Link href="/dashboard/campaigns" className={LINK}>
             My campaigns

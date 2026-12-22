@@ -40,6 +40,7 @@ import { useIndexerReady, IndexerWaitNotice } from "@/components/IndexerStatus";
 import { useCellNames } from "@/components/CellName";
 import { VellumIdentityLink } from "@/components/VellumIdentityLink";
 import { FundedBadge } from "@/components/FundedBadge";
+import { CampaignUpdates } from "@/components/CampaignUpdates";
 import { PledgeSessionPanel } from "@/components/PledgeSessionPanel";
 import { PledgeSession, isSessionRefusal, pledgeSessionUnusable, sendPledgeWithSession } from "@/lib/pledgeSession";
 import { campaignCellWaitMs, isPoolPendingError, waitForCampaignCellToMove } from "@/lib/pledgeRetry";
@@ -998,6 +999,8 @@ export default function CampaignDetailPage() {
               </div>
             </div>
           )}
+
+          <CampaignUpdates campaign={campaign} currentBlock={currentBlock} signer={signer} isCreator={isCreator} />
 
           {/* Distribution Status */}
           {campaign.status !== CampaignStatus.Active && (

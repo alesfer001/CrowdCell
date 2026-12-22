@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { CampaignIndexer } from "./indexer";
 import { IndexerAPI } from "./api";
+import { CampaignUpdatesReader } from "./campaignUpdates";
 import { CellNameResolver } from "./cellNames";
 import { Database } from "./database";
 import { FinalizationBot } from "./bot";
@@ -117,7 +118,7 @@ async function main() {
     if (Date.now() - knownLocks.at > 60_000) knownLocks = { at: Date.now(), hashes: indexer.getKnownLockHashes() };
     return knownLocks.hashes;
   };
-  const api = new IndexerAPI(indexer, new CellNameResolver(network, getKnownLocks), creatorReputation);
+  const api = new IndexerAPI(indexer, new CellNameResolver(network, getKnownLocks), creatorReputation, new CampaignUpdatesReader(indexer.getClient()));
   api.start(PORT);
 
   // Initial indexing
