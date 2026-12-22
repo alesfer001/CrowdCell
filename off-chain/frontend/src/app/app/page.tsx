@@ -27,7 +27,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 const MAX_SEARCH_LENGTH = 100;
 
 const FIELD =
-  "px-3 py-2 border border-line rounded-lg bg-surface-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[40px]";
+  "px-3 py-2 border border-line rounded-lg bg-surface-2 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[40px]";
 
 /**
  * Filter campaigns by effective status
@@ -246,7 +246,7 @@ export default function CampaignsApp() {
                     role="tab"
                     aria-selected={selectedFilter === tab}
                     onClick={() => setSelectedFilter(tab)}
-                    className={`font-mono text-xs px-3 py-[7px] rounded-full border transition-colors ${
+                    className={`font-mono text-xs px-3 py-2.5 sm:py-[7px] rounded-full border transition-colors ${
                       selectedFilter === tab
                         ? "bg-cell border-cell text-white"
                         : "border-line text-ink-2 hover:text-ink hover:bg-surface-3"

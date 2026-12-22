@@ -170,7 +170,7 @@ export default function CampaignDetailPage() {
 
     const amount = parseFloat(pledgeAmount);
     if (isNaN(amount) || amount <= 0) {
-      setPledgeError("Please enter a valid pledge amount");
+      setPledgeError(`Enter an amount to pledge, at least ${MIN_PLEDGE_CKB} CKB`);
       return;
     }
     if (amount < MIN_PLEDGE_CKB) {
@@ -658,9 +658,158 @@ export default function CampaignDetailPage() {
         &larr; Back to campaigns
       </Link>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Pledge Form Sidebar — appears first on mobile */}
-        <div className="lg:col-span-1 order-first lg:order-last">
+      <div className="grid grid-cols-1 lg:grid-cols-3 lg:grid-rows-[auto_1fr] gap-6 lg:gap-x-8">
+        {/* Campaign Details */}
+        <div className="lg:col-span-2">
+          <div className="border border-line rounded-lg p-6">
+            <div className="flex items-start justify-between mb-4">
+              <div className="flex-1 min-w-0">
+                {campaign.title ? (
+                  <h2 className="text-2xl font-bold break-words">{campaign.title}</h2>
+                ) : (
+                  <>
+                    <p className="text-sm text-ink-3 mb-1">Campaign ID</p>
+                    <p className="font-mono text-sm break-all">{campaign.campaignId}</p>
+                  </>
+                )}
+                {categoryLabel(campaign.category) && (
+                  <p className="font-mono text-[11px] tracking-wider uppercase text-ink-3 mt-1.5">
+                    {categoryLabel(campaign.category)}
+                  </p>
+                )}
+              </div>
+              <span
+                className={`px-3 py-1 text-sm font-medium rounded whitespace-nowrap ml-2 ${getEffectiveStatusColor(effectiveStatus)}`}
+              >
+                {getEffectiveStatusLabel(effectiveStatus)}
+              </span>
+            </div>
+
+            {/* Collapsible Campaign ID */}
+            {campaign.title && (
+              <div className="mb-4">
+                <button
+                  onClick={() => setShowCampaignId(!showCampaignId)}
+                  className="text-xs text-ink-3 hover:text-zinc-700 dark:hover:text-zinc-300 flex items-center gap-1"
+                >
+                  <span>{showCampaignId ? "Hide" : "Show"} Campaign ID</span>
+                  <span>{showCampaignId ? "\u25B2" : "\u25BC"}</span>
+                </button>
+                {showCampaignId && (
+                  <div className="mt-1 flex items-center gap-2">
+                    <p className="font-mono text-xs text-ink-3 break-all flex-1">
+                      {campaign.campaignId}
+                    </p>
+                    <button
+                      onClick={copyCampaignId}
+                      className="text-xs px-2 py-1 rounded border border-line hover:bg-surface-3 whitespace-nowrap"
+                    >
+                      {idCopied ? "Copied!" : "Copy"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {campaign.description && (
+              <p className="text-ink-2 mb-4 whitespace-pre-line break-words">
+                {campaign.description}
+              </p>
+            )}
+
+            <div className="space-y-4">
+              <div>
+                <div className="flex justify-between text-sm mb-2">
+                  <span className="text-ink-2">
+                    Funding Progress
+                  </span>
+                  <span className="font-medium">{progress.toFixed(1)}%</span>
+                </div>
+                <div className="h-3 bg-line-2 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-blue-600 rounded-full transition-all"
+                    style={{ width: `${Math.min(100, progress)}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="p-4 bg-surface-2 rounded-lg">
+                  <p className="text-sm text-ink-3 mb-1">Pledged</p>
+                  <p className="text-xl sm:text-2xl font-bold break-words">
+                    {shannonsToCKB(campaign.totalPledged)} CKB
+                  </p>
+                </div>
+                <div className="p-4 bg-surface-2 rounded-lg">
+                  <p className="text-sm text-ink-3 mb-1">Goal</p>
+                  <p className="text-xl sm:text-2xl font-bold break-words">
+                    {shannonsToCKB(campaign.fundingGoal)} CKB
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <p className="text-ink-3">Deadline Block</p>
+                  <p className="font-medium">
+                    #{campaign.deadlineBlock}
+                    {blocksRemaining !== null && (
+                      <span className="text-ink-3 ml-1 text-xs">
+                        ({blocksRemaining > 0n
+                          ? blocksToTimeEstimate(blocksRemaining) + " left"
+                          : "Expired"})
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-ink-3">Current Block</p>
+                  <p className="font-medium">
+                    #{currentBlock?.toString() || "..."}
+                  </p>
+                </div>
+              </div>
+
+              {campaign.createdAt && currentBlock !== null && (
+                <div className="text-sm">
+                  <p className="text-ink-3">Created at block</p>
+                  <p className="font-medium">
+                    #{campaign.createdAt}
+                    <span className="text-ink-3 ml-1 text-xs">
+                      ({blockToRelativeTime(campaign.createdAt, currentBlock)})
+                    </span>
+                  </p>
+                </div>
+              )}
+
+              <div className="pt-4 border-t border-line">
+                <p className="text-sm text-ink-3 mb-1">Creator</p>
+                {names.get(campaign.creator.toLowerCase()) && (
+                  <p className="font-medium break-all">{names.get(campaign.creator.toLowerCase())}</p>
+                )}
+                <p className="font-mono text-sm break-all">{campaign.creator}</p>
+              </div>
+
+              {campaign.creatorDid && (
+                <div>
+                  <p className="text-sm text-ink-3 mb-1">
+                    Vellum identity
+                    <FundedBadge count={campaign.creatorFundedCount} className="font-mono text-xs" />
+                  </p>
+                  <VellumIdentityLink did={campaign.creatorDid} />
+                </div>
+              )}
+
+              <div>
+                <p className="text-sm text-ink-3 mb-1">Creation transaction</p>
+                <p className="font-mono text-sm break-all">{campaign.originalTxHash || campaign.txHash}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Pledge form: under the campaign details on mobile, a sidebar spanning both rows on desktop */}
+        <div className="lg:col-start-3 lg:row-start-1 lg:row-span-2">
           <div className="border border-line rounded-lg p-6 sticky top-8">
             <h2 className="text-lg font-semibold mb-4">Make a Pledge</h2>
 
@@ -730,7 +879,7 @@ export default function CampaignDetailPage() {
                         setPledgeError(null);
                       }
                     }}
-                    placeholder={String(MIN_PLEDGE_CKB)}
+                    placeholder={`e.g. ${MIN_PLEDGE_CKB}`}
                     min={MIN_PLEDGE_CKB}
                     step="1"
                     className="w-full px-4 py-2 border border-line rounded-lg bg-surface-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -821,157 +970,8 @@ export default function CampaignDetailPage() {
           </div>
         </div>
 
-        {/* Campaign Details */}
+        {/* Progress, distribution, actions and pledges */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="border border-line rounded-lg p-6">
-            <div className="flex items-start justify-between mb-4">
-              <div className="flex-1 min-w-0">
-                {campaign.title ? (
-                  <h2 className="text-2xl font-bold">{campaign.title}</h2>
-                ) : (
-                  <>
-                    <p className="text-sm text-ink-3 mb-1">Campaign ID</p>
-                    <p className="font-mono text-sm break-all">{campaign.campaignId}</p>
-                  </>
-                )}
-                {categoryLabel(campaign.category) && (
-                  <p className="font-mono text-[11px] tracking-wider uppercase text-ink-3 mt-1.5">
-                    {categoryLabel(campaign.category)}
-                  </p>
-                )}
-              </div>
-              <span
-                className={`px-3 py-1 text-sm font-medium rounded whitespace-nowrap ml-2 ${getEffectiveStatusColor(effectiveStatus)}`}
-              >
-                {getEffectiveStatusLabel(effectiveStatus)}
-              </span>
-            </div>
-
-            {/* Collapsible Campaign ID */}
-            {campaign.title && (
-              <div className="mb-4">
-                <button
-                  onClick={() => setShowCampaignId(!showCampaignId)}
-                  className="text-xs text-ink-3 hover:text-zinc-700 dark:hover:text-zinc-300 flex items-center gap-1"
-                >
-                  <span>{showCampaignId ? "Hide" : "Show"} Campaign ID</span>
-                  <span>{showCampaignId ? "\u25B2" : "\u25BC"}</span>
-                </button>
-                {showCampaignId && (
-                  <div className="mt-1 flex items-center gap-2">
-                    <p className="font-mono text-xs text-ink-3 break-all flex-1">
-                      {campaign.campaignId}
-                    </p>
-                    <button
-                      onClick={copyCampaignId}
-                      className="text-xs px-2 py-1 rounded border border-line hover:bg-surface-3 whitespace-nowrap"
-                    >
-                      {idCopied ? "Copied!" : "Copy"}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {campaign.description && (
-              <p className="text-ink-2 mb-4">
-                {campaign.description}
-              </p>
-            )}
-
-            <div className="space-y-4">
-              <div>
-                <div className="flex justify-between text-sm mb-2">
-                  <span className="text-ink-2">
-                    Funding Progress
-                  </span>
-                  <span className="font-medium">{progress.toFixed(1)}%</span>
-                </div>
-                <div className="h-3 bg-line-2 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-blue-600 rounded-full transition-all"
-                    style={{ width: `${Math.min(100, progress)}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="p-4 bg-surface-2 rounded-lg">
-                  <p className="text-sm text-ink-3 mb-1">Pledged</p>
-                  <p className="text-2xl font-bold">
-                    {shannonsToCKB(campaign.totalPledged)} CKB
-                  </p>
-                </div>
-                <div className="p-4 bg-surface-2 rounded-lg">
-                  <p className="text-sm text-ink-3 mb-1">Goal</p>
-                  <p className="text-2xl font-bold">
-                    {shannonsToCKB(campaign.fundingGoal)} CKB
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <p className="text-ink-3">Deadline Block</p>
-                  <p className="font-medium">
-                    #{campaign.deadlineBlock}
-                    {blocksRemaining !== null && (
-                      <span className="text-ink-3 ml-1 text-xs">
-                        ({blocksRemaining > 0n
-                          ? blocksToTimeEstimate(blocksRemaining) + " left"
-                          : "Expired"})
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-ink-3">Current Block</p>
-                  <p className="font-medium">
-                    #{currentBlock?.toString() || "..."}
-                    {isExpired && (
-                      <span className="ml-2 text-red-600">(Expired)</span>
-                    )}
-                  </p>
-                </div>
-              </div>
-
-              {campaign.createdAt && currentBlock !== null && (
-                <div className="text-sm">
-                  <p className="text-ink-3">Created at block</p>
-                  <p className="font-medium">
-                    #{campaign.createdAt}
-                    <span className="text-ink-3 ml-1 text-xs">
-                      ({blockToRelativeTime(campaign.createdAt, currentBlock)})
-                    </span>
-                  </p>
-                </div>
-              )}
-
-              <div className="pt-4 border-t border-line">
-                <p className="text-sm text-ink-3 mb-1">Creator</p>
-                {names.get(campaign.creator.toLowerCase()) && (
-                  <p className="font-medium break-all">{names.get(campaign.creator.toLowerCase())}</p>
-                )}
-                <p className="font-mono text-sm break-all">{campaign.creator}</p>
-              </div>
-
-              {campaign.creatorDid && (
-                <div>
-                  <p className="text-sm text-ink-3 mb-1">
-                    Vellum identity
-                    <FundedBadge count={campaign.creatorFundedCount} className="font-mono text-xs" />
-                  </p>
-                  <VellumIdentityLink did={campaign.creatorDid} />
-                </div>
-              )}
-
-              <div>
-                <p className="text-sm text-ink-3 mb-1">Creation transaction</p>
-                <p className="font-mono text-sm break-all">{campaign.originalTxHash || campaign.txHash}</p>
-              </div>
-            </div>
-          </div>
-
           {/* Transaction Progress Indicator */}
           {txProgress && (
             <div className="border border-line rounded-lg p-4">

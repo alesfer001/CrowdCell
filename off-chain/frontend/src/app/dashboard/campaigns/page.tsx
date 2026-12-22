@@ -188,6 +188,13 @@ export default function MyCampaignsPage() {
             <Link href="/campaigns/new" className={PRIMARY_BUTTON}>
               Create a campaign
             </Link>
+            <p className="mt-4 text-sm">
+              New to this? Read the{" "}
+              <Link href="/guide" className="text-cell hover:underline">
+                creator guide
+              </Link>
+              .
+            </p>
           </div>
         )}
 

@@ -4,6 +4,7 @@
  */
 
 import { argsToDid, didToArgs, isDidCkb } from "@ckb-ccc/did-ckb";
+import { CAMPAIGN_DATA_SIZE } from "./constants";
 
 const DID_EXTENSION_PREFIX = "44494401";
 
@@ -79,6 +80,19 @@ export function serializeMetadataHex(
     }
   }
   return hex;
+}
+
+/** Bytes a campaign cell's data takes: the fixed header plus its metadata */
+export function campaignDataSize(...metadata: Parameters<typeof serializeMetadataHex>): number {
+  return CAMPAIGN_DATA_SIZE + serializeMetadataHex(...metadata).length / 2;
+}
+
+/**
+ * CKB (in shannons) a campaign cell with this much data locks until it is destroyed: capacity
+ * field 8 + data + type script 97 (33 + 64 bytes of args) + lock 65, with a 20% margin.
+ */
+export function campaignCellCapacity(dataSize: number): bigint {
+  return BigInt(Math.ceil((8 + dataSize + 97 + 65) * 1.2)) * BigInt(100000000);
 }
 
 /**

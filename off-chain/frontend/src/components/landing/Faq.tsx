@@ -1,7 +1,5 @@
-import { MIN_PLEDGE_CKB, PLEDGE_CELL_OVERHEAD, RECEIPT_CELL_CAPACITY } from "@/lib/constants";
+import { FAUCET_URL, MIN_PLEDGE_CKB, PLEDGE_CELL_OVERHEAD, RECEIPT_CELL_CAPACITY } from "@/lib/constants";
 import { shannonsToCKB } from "@/lib/utils";
-
-const FAUCET_URL = "https://faucet.nervos.org/";
 
 interface Question {
   q: string;

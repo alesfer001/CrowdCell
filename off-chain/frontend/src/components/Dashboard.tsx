@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CreatorLockScript, IndexerPhase } from "@/lib/types";
-import { isInputAlreadySpentError, isWalletCancel } from "@/lib/campaignActions";
+import { isInputAlreadySpentError, isNetworkError, isWalletCancel } from "@/lib/campaignActions";
 import { IndexerStatusBadge } from "./IndexerStatus";
 import { LockName, useCellNames } from "./CellName";
 import { useToast } from "./Toast";
@@ -71,7 +71,7 @@ export function DashboardHeader({ title, indexerPhase, actions, wallet }: Dashbo
               key={tab.href}
               href={tab.href}
               aria-current={current ? "page" : undefined}
-              className={`font-mono text-xs px-3 py-[7px] rounded-full border transition-colors ${
+              className={`font-mono text-xs px-3 py-2.5 sm:py-[7px] rounded-full border transition-colors ${
                 current ? "bg-cell border-cell text-white" : "border-line text-ink-2 hover:text-ink hover:bg-surface-3"
               }`}
             >
@@ -153,6 +153,8 @@ export function useRowActions<K extends string>(walletKey: string | null) {
       } else if (isInputAlreadySpentError(err)) {
         toast("info", "That was already done; the list was out of date. Refreshing.");
         if (current()) await reloadAndCheck();
+      } else if (isNetworkError(err)) {
+        toast("error", "Couldn't reach the CKB network. Check your connection and try again.");
       } else {
         toast("error", err instanceof Error ? err.message : failMessage);
       }

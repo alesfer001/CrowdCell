@@ -15,7 +15,7 @@ const NETWORK_BADGE: Record<string, { label: string; dot: string }> = {
   mainnet: { label: "mainnet", dot: "bg-ok" },
 };
 
-const NAV_LINK = "text-sm font-medium text-ink-2 hover:text-ink transition-colors";
+const NAV_LINK = "text-sm font-medium text-ink-2 hover:text-ink transition-colors py-2";
 
 /** The landing page links to its own sections; the app links to its pages */
 const LANDING_NAV = [
@@ -29,6 +29,25 @@ const APP_NAV = [
   { href: "/campaigns/new", label: "Create" },
   { href: "/dashboard/campaigns", label: "Dashboard" },
 ];
+
+interface NetworkBadgeProps {
+  network: string;
+  className?: string;
+}
+
+/** The pill naming the network the app runs on */
+function NetworkBadge({ network, className = "" }: NetworkBadgeProps) {
+  const badge = NETWORK_BADGE[network];
+  if (!badge) return null;
+  return (
+    <span
+      className={`font-mono text-[11px] px-2.5 py-1 rounded-full border border-line text-ink-2 items-center gap-1.5 ${className}`}
+    >
+      <i className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+      {badge.label}
+    </span>
+  );
+}
 
 export function Header() {
   const isLanding = usePathname() === "/";
@@ -79,42 +98,42 @@ export function Header() {
     return () => clearInterval(interval);
   }, [fetchBalance]);
 
-  const badge = NETWORK_BADGE[network];
+  const showsWallet = !isLanding && isConnected && address !== null;
 
   return (
     <header className="sticky top-0 z-20 border-b border-line-2 bg-surface/85 backdrop-blur-md">
-      <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-4 sm:gap-8">
-          <Link
-            href="/"
-            aria-label="CrowdCell home"
-            className="flex items-center gap-2.5 font-display font-medium text-[15px] tracking-wide whitespace-nowrap"
-          >
-            <LogoMark />
-            CROWDCELL
-          </Link>
-          <nav className="flex items-center gap-4 sm:gap-5">
-            {isLanding
-              ? LANDING_NAV.map((item) => (
-                  <a key={item.href} href={item.href} className={`${NAV_LINK} hidden md:inline`}>
-                    {item.label}
-                  </a>
-                ))
-              : APP_NAV.map((item) => (
-                  <Link key={item.href} href={item.href} className={NAV_LINK}>
-                    {item.label}
-                  </Link>
-                ))}
-          </nav>
-        </div>
+      <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between flex-wrap gap-x-2 gap-y-1 sm:flex-nowrap sm:gap-x-8">
+        <Link
+          href="/"
+          aria-label="CrowdCell home"
+          className="flex items-center gap-2.5 font-display font-medium text-[15px] tracking-wide whitespace-nowrap"
+        >
+          <LogoMark />
+          {/* A connected wallet needs the room on a phone; the mark alone still links home */}
+          <span className={showsWallet ? "hidden sm:inline" : ""}>CROWDCELL</span>
+        </Link>
+        {/* Below sm the app's nav takes its own row under the logo and wallet */}
+        <nav
+          className={`items-center gap-5 sm:order-none sm:w-auto sm:flex sm:mr-auto ${
+            isLanding ? "hidden" : "flex order-last w-full"
+          }`}
+        >
+          {isLanding
+            ? LANDING_NAV.map((item) => (
+                <a key={item.href} href={item.href} className={`${NAV_LINK} hidden md:inline`}>
+                  {item.label}
+                </a>
+              ))
+            : APP_NAV.map((item) => (
+                <Link key={item.href} href={item.href} className={NAV_LINK}>
+                  {item.label}
+                </Link>
+              ))}
+          {!isLanding && <NetworkBadge network={network} className="hidden min-[360px]:inline-flex ml-auto sm:hidden" />}
+        </nav>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          {badge && (
-            <span className="font-mono text-[11px] px-2.5 py-1 rounded-full border border-line text-ink-2 inline-flex items-center gap-1.5">
-              <i className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
-              {badge.label}
-            </span>
-          )}
+          <NetworkBadge network={network} className={isLanding ? "inline-flex" : "hidden sm:inline-flex"} />
           {isLanding ? (
             <Link
               href="/app"

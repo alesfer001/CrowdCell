@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useEffect, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ccc } from "@ckb-ccc/connector-react";
-import { ckbToShannons, datetimeToBlockNumber, toDatetimeLocal } from "@/lib/utils";
-import { CONTRACTS, MIN_DEADLINE_HOURS } from "@/lib/constants";
-import { u64ToHexLE, serializeMetadataHex, campaignTypeArgs } from "@/lib/serialization";
+import { ckbToShannons, datetimeToBlockNumber, formatCost, toDatetimeLocal } from "@/lib/utils";
+import { CONTRACTS, GRACE_DAYS, MIN_DEADLINE_HOURS } from "@/lib/constants";
+import { u64ToHexLE, serializeMetadataHex, campaignCellCapacity, campaignDataSize, campaignTypeArgs } from "@/lib/serialization";
 import { useDevnet } from "@/components/DevnetContext";
 import { useToast } from "@/components/Toast";
 import { fetchBlockNumber, fetchCampaign } from "@/lib/api";
@@ -221,10 +222,7 @@ export default function CreateCampaignPage() {
 
       const campaignData = "0x" + campaignHex;
 
-      const dataSize = campaignHex.length / 2;
-      // v1.2: campaign type args are 64 bytes (TypeID + pledge-lock code hash), so the type
-      // script occupies 33 + 64 = 97 bytes rather than 65.
-      const capacity = BigInt(Math.ceil((8 + dataSize + 97 + 65) * 1.2)) * BigInt(100000000);
+      const capacity = campaignCellCapacity(campaignHex.length / 2);
 
       // Use campaign-lock script with deadline block as args (8 bytes LE)
       const campaignLockArgs = "0x" + u64ToHexLE(deadlineBlock);
@@ -317,11 +315,20 @@ export default function CreateCampaignPage() {
   const titleLen = new TextEncoder().encode(title).length;
   const descLen = new TextEncoder().encode(description).length;
 
+  // What the wallet will set aside for the campaign cell; every category takes one byte
+  const deposit = campaignCellCapacity(
+    campaignDataSize(title.trim(), description.trim(), CAMPAIGN_CATEGORIES[0].code, creatorDid || undefined)
+  );
+
   return (
     <div className="max-w-lg mx-auto px-2 sm:px-0">
       <h1 className="text-3xl font-bold mb-2">Create Campaign</h1>
       <p className="text-ink-2 mb-8">
-        Start a new crowdfunding campaign on CKB
+        First time? Read the{" "}
+        <Link href="/guide" className="text-blue-600 hover:underline">
+          creator guide
+        </Link>
+        . Nothing here can be edited after you publish.
       </p>
 
       {!indexerUp && (
@@ -506,7 +513,7 @@ export default function CreateCampaignPage() {
               if (goalError) setGoalError(null);
             }}
             onBlur={validateGoal}
-            placeholder="1000"
+            placeholder="e.g. 1000"
             min="100"
             step="1"
             className={`w-full px-4 py-2 border rounded-lg bg-surface-2 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
@@ -567,6 +574,17 @@ export default function CreateCampaignPage() {
               </div>
             )}
           </div>
+        </div>
+
+        <div className="p-3 bg-surface-2 rounded-lg border border-line text-xs text-ink-2">
+          <div className="flex justify-between gap-2 font-semibold text-ink">
+            <span>Deposit (refunded)</span>
+            <span className="whitespace-nowrap">{formatCost(deposit)} CKB</span>
+          </div>
+          <p className="mt-1 leading-snug">
+            Pays for the campaign&apos;s space on-chain, so longer text costs more. You can take it back about{" "}
+            {GRACE_DAYS} days after the deadline, once every pledge is settled.
+          </p>
         </div>
 
         <button

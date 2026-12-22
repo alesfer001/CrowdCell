@@ -15,6 +15,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
     links: [
       { label: "Launch app", href: "/app" },
       { label: "Create a campaign", href: "/campaigns/new" },
+      { label: "Creator guide", href: "/guide" },
       { label: "How it works", href: "/#how" },
       { label: "FAQ", href: "/#faq" },
     ],
@@ -57,11 +58,11 @@ export function Footer() {
                 {column.links.map((link) => (
                   <li key={link.label}>
                     {link.external ? (
-                      <a href={link.href} target="_blank" rel="noopener noreferrer" className="hover:text-ink">
+                      <a href={link.href} target="_blank" rel="noopener noreferrer" className="inline-block py-1 sm:py-0 hover:text-ink">
                         {link.label}
                       </a>
                     ) : (
-                      <Link href={link.href} className="hover:text-ink">
+                      <Link href={link.href} className="inline-block py-1 sm:py-0 hover:text-ink">
                         {link.label}
                       </Link>
                     )}

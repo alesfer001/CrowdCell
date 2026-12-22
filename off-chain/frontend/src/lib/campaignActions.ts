@@ -12,6 +12,11 @@ import { readCampaignStatus, readTotalPledged, readFundingGoal, withCampaignStat
 /** Fee taken out of a pledge cell when it is released or refunded (shannons) */
 const SETTLE_FEE = BigInt(100000);
 
+/** Whether a request never got an answer (offline, or the CKB node or indexer is down) */
+export function isNetworkError(err: unknown): boolean {
+  return err instanceof Error && /failed to fetch|load failed|networkerror/i.test(err.message);
+}
+
 /** Whether an error means the user cancelled in their wallet rather than a real failure */
 export function isWalletCancel(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : "";

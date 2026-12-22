@@ -33,6 +33,12 @@ export function CreatorsBand() {
               >
                 Create a campaign
               </Link>
+              <Link
+                href="/guide"
+                className="inline-flex items-center px-[18px] py-[11px] rounded-lg font-semibold text-sm border border-line hover:bg-surface-3"
+              >
+                Read the creator guide
+              </Link>
             </div>
           </div>
           <ul className="relative grid gap-2.5 text-sm">

@@ -394,7 +394,7 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
             onChange={(e) => setMaxPledge(e.target.value)}
             min={MIN_PLEDGE_CKB}
             step="1"
-            className="mt-1 w-full px-2 py-1 border border-line rounded-lg bg-surface-2"
+            className="mt-1 w-full px-2 py-1.5 text-base sm:text-xs border border-line rounded-lg bg-surface-2"
             disabled={busy}
           />
         </label>
@@ -406,7 +406,7 @@ export function PledgeSessionPanel({ signer, walletLockHash, canOpen, session, o
             onChange={(e) => setPledges(e.target.value)}
             min={1}
             step="1"
-            className="mt-1 w-full px-2 py-1 border border-line rounded-lg bg-surface-2"
+            className="mt-1 w-full px-2 py-1.5 text-base sm:text-xs border border-line rounded-lg bg-surface-2"
             disabled={busy}
           />
         </label>

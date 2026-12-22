@@ -317,7 +317,7 @@ function PledgeCard({ position, currentBlock, busy, anyBusy, txHash, onAction, n
         {reclaimable > 0n && (
           <ActionButton
             kind="reclaim"
-            label={`Reclaim ${shannonsToCKB(reclaimable)} CKB deposit`}
+            label={`Take back ${shannonsToCKB(reclaimable)} CKB receipt deposit`}
             busy={busy}
             disabled={anyBusy}
             onAction={onAction}
@@ -348,6 +348,12 @@ function NextStep({
   onAction,
 }: Pick<PledgeCardProps, "position" | "busy" | "anyBusy" | "onAction">) {
   const note = "text-[13px] text-ink-2";
+  const reclaimable = BigInt(position.reclaimableDeposit);
+  // The receipt deposit is separate from the pledge, and only comes back when the backer asks for it
+  const depositNote =
+    reclaimable > 0n
+      ? ` The ${shannonsToCKB(reclaimable)} CKB receipt deposit is separate: it is still on-chain until you take it back.`
+      : "";
   const settledDeposit = BigInt(position.lockedDeposit) > 0n && BigInt(position.reclaimableDeposit) === 0n;
 
   switch (position.outcome) {
@@ -378,9 +384,13 @@ function NextStep({
         </>
       );
     case "released":
-      return <p className={note}>Funded, and your pledge has been paid out to the creator.</p>;
+      return <p className={note}>Funded, and your pledge has been paid out to the creator.{depositNote}</p>;
     case "refunded":
-      return <p className={note}>Your pledge has been refunded to your wallet.</p>;
+      return (
+        <p className={note}>
+          Your {shannonsToCKB(position.contributed)} CKB pledge has been refunded to your wallet.{depositNote}
+        </p>
+      );
     case "closed":
       return (
         <p className={note}>

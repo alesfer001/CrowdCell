@@ -125,6 +125,9 @@ export const MIN_DEADLINE_HOURS = 1;
  */
 export const GRACE_PERIOD_BLOCKS = 1_944_000n;
 
+/** The grace period in days, for display */
+export const GRACE_DAYS = Math.round((Number(GRACE_PERIOD_BLOCKS) * SECONDS_PER_BLOCK) / 86400);
+
 /**
  * Receipt data size in bytes:
  * pledge_amount u64 + backer_lock_hash 32 + campaign_type_script_hash 32 + deadline_block u64
@@ -190,4 +193,7 @@ export const DEVNET_ACCOUNTS = IS_DEVNET
 /**
  * Public source repository
  */
+/** Where to get free test CKB */
+export const FAUCET_URL = "https://faucet.nervos.org/";
+
 export const REPO_URL = "https://github.com/alesfer001/CrowdCell";
